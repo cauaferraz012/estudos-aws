@@ -198,6 +198,11 @@
       });
     },
     async start() {
+      // app-like: no pinch zoom (iOS Safari ignores user-scalable=no; its gesture events can be cancelled)
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+      // desktop: no ctrl+wheel / trackpad pinch / ctrl +/- zoom (ctrl+0 still resets, so nobody gets stuck zoomed)
+      addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+      addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_'].includes(e.key)) e.preventDefault(); });
       this.shell();
       this.applyTheme();
       this.keys();

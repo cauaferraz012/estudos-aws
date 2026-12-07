@@ -95,7 +95,7 @@
           <li>Edite ou acrescente arquivos JSON em <code>data-src/</code> (questões, conceitos, flashcards, glossário), seguindo <code>tools/AUTHORING_SPEC.md</code>.</li>
           <li>Valide: <code>node tools/validate.mjs questions data-src/questions</code>.</li>
           <li>Gere os pacotes: <code>node tools/build.mjs</code>. A interface não precisa ser reconstruída.</li>
-          <li>Sem Node.js: em <a href="#/ajustes">Ajustes</a>, importe um arquivo JSON de questões. Ele é validado com as mesmas regras e fica salvo neste navegador.</li></ol></div></section>
+          <li>Sem Node.js: em <a href="#/ajustes">Ajustes</a>, importe um arquivo JSON de questões. Ele é validado com as mesmas regras e fica salvo no app (com a sincronização ligada, vai também para os outros aparelhos).</li></ol></div></section>
         <p class="muted" style="font-size:var(--fs-1);margin-top:16px">AWS ACADEMY é uma ferramenta de estudo pessoal, sem afiliação nem endosso da Amazon Web Services. AWS e os nomes de serviços são marcas da Amazon.com, Inc. ou de suas afiliadas.</p>
       </div>`;
     },
@@ -235,7 +235,7 @@
       const extra = {};
       for (const id of AWSA.CERT_IDS) extra[id] = ((await AWSA.db.kvGet('extra:' + id, [])) || []).length;
       const sw = AWSA.swState || 'unsupported';
-      const swText = { active: 'Instalável e disponível offline: os arquivos foram guardados pelo service worker.', file: 'Aberto direto do arquivo (file://). Tudo funciona e os dados ficam salvos, mas o navegador não permite instalar como aplicativo nem o service worker. Para instalar, use o atalho INICIAR_SERVIDOR_LOCAL.bat.', unsupported: 'Este navegador não suporta service workers; os dados continuam salvos normalmente.', error: 'O service worker não pôde ser registrado.' }[sw];
+      const swText = { active: 'Instalável e disponível offline: os arquivos foram guardados pelo service worker.', file: 'Aberto direto do arquivo (file://). Tudo funciona e os dados ficam salvos, mas o navegador não permite instalar como aplicativo nem o service worker. Para instalar como aplicativo e usar offline, abra a versão online: https://cauaferraz012.github.io/estudos-aws/', unsupported: 'Este navegador não suporta service workers; os dados continuam salvos normalmente.', error: 'O service worker não pôde ser registrado.' }[sw];
       return `<div class="page narrow"><div class="page-head"><div><h1>Ajustes e dados</h1><p>Preferências, armazenamento local, backup, importação de questões e modo offline.</p></div></div>
         <form class="panel panel-pad stack-lg" id="prefs"><h2 class="caps">Preferências</h2>
           <div class="grid cols-2">
@@ -252,7 +252,7 @@
         <section class="panel" style="margin-top:24px"><div class="panel-head"><h2>Dados neste navegador</h2><span class="tag ${AWSA.db.mode === 'idb' ? 'ok' : 'bad'}">${AWSA.db.mode === 'idb' ? 'IndexedDB ativo' : 'Somente memória'}</span></div><div class="panel-body stack">
           <dl class="strip"><div><dt>Respostas</dt><dd>${U.fmtNum(counts.attempts)}</dd></div><div><dt>Simulados</dt><dd>${counts.exams}</dd></div><div><dt>Flashcards em estudo</dt><dd>${counts.srs}</dd></div><div><dt>Marcações</dt><dd>${counts.marks}</dd></div><div><dt>Anotações</dt><dd>${counts.notes}</dd></div><div><dt>Dias de estudo</dt><dd>${counts.days}</dd></div></dl>
           ${est ? `<p class="muted" style="font-size:var(--fs-2)">Espaço usado: ${(est.usage / 1048576).toFixed(1).replace('.', ',')} MB de ${(est.quota / 1073741824).toFixed(1).replace('.', ',')} GB disponíveis para este site.</p>` : ''}
-          <div class="note">${UI.icon('info')}<div>Sem a sincronização ligada (acima), os dados ficam só neste navegador e neste dispositivo. Abrir o app por outro endereço (arquivo x servidor local) também conta como “outro site”. Use o backup para levar seu progresso.</div></div>
+          <div class="note">${UI.icon('info')}<div>Sem a sincronização ligada (acima), os dados ficam só neste navegador e neste dispositivo. Abrir o app por outro endereço (por exemplo, o arquivo no PC em vez do site) conta como outro aparelho, com dados separados.</div></div>
           <div class="btn-row"><button class="btn dark" type="button" id="export">${UI.icon('download', 'sm')}Exportar backup (JSON)</button><label class="btn" tabindex="0">${UI.icon('upload', 'sm')}Importar backup<input type="file" id="import" accept="application/json,.json" hidden></label></div></div></section>
 
         <section class="panel" style="margin-top:24px"><div class="panel-head"><h2>Expandir o banco de questões</h2></div><div class="panel-body stack">
@@ -262,7 +262,7 @@
 
         <section class="panel" style="margin-top:24px"><div class="panel-head"><h2>Modo offline e instalação</h2><span class="tag ${navigator.onLine ? 'ok' : 'warn'}">${navigator.onLine ? 'Online' : 'Offline'}</span></div><div class="panel-body stack" style="font-size:var(--fs-2)">
           <p>${U.esc(swText)}</p>
-          <div class="table-wrap"><table><thead><tr><th>Funciona offline</th><th>Precisa de internet</th></tr></thead><tbody><tr><td>Simulados, cronômetro, correção, banco de questões, conceitos, flashcards, desempenho, plano, busca, backup e importação</td><td>Abrir links da documentação oficial da AWS e baixar atualizações do conteúdo</td></tr></tbody></table></div></div></section>
+          <div class="table-wrap"><table><thead><tr><th>Funciona offline</th><th>Precisa de internet</th></tr></thead><tbody><tr><td>Simulados, cronômetro, correção, banco de questões, conceitos, flashcards, desempenho, plano, busca, backup e importação</td><td>Abrir links da documentação oficial da AWS, baixar atualizações do conteúdo e sincronizar com o cofre (sem internet, as mudanças esperam a conexão voltar)</td></tr></tbody></table></div></div></section>
 
         <section class="panel" style="margin-top:24px;border-color:var(--bad)"><div class="panel-head"><h2 style="color:var(--bad)">Apagar dados</h2></div><div class="panel-body stack">
           <p style="font-size:var(--fs-2)">Remove respostas, simulados, flashcards, marcações, anotações, plano e preferências deste navegador. Não pode ser desfeito; exporte um backup antes.</p>

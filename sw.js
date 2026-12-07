@@ -1,6 +1,6 @@
 /* AWS ACADEMY — service worker: offline-first cache of the app shell and content bundles.
    VERSION is rewritten by tools/build.mjs whenever the content changes. */
-const VERSION = 'awsa-20261207174517';
+const VERSION = 'awsa-20261207181429';
 const CORE = [
   './', 'AWS_ACADEMY.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'assets/css/app.css', 'assets/fonts/archivo-latin.woff2', 'assets/fonts/archivo-latin-ext.woff2',

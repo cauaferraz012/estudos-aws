@@ -53,7 +53,7 @@
         UI.toast(kind === 'fav' ? (on ? 'Adicionada aos favoritos' : 'Removida dos favoritos') : (on ? 'Adicionada à lista de revisão' : 'Removida da lista de revisão'), { kind: 'ok' });
       } else if (act === 'note') {
         const cur = AWSA.notes.get('q:' + qid);
-        const text = await UI.dialog({ title: 'Anotação pessoal', body: `<label class="field"><span>Sua anotação sobre esta questão</span><textarea id="note-ta" maxlength="5000">${U.esc(cur ? cur.text : '')}</textarea><small>Fica salva só neste navegador e entra no backup.</small></label>`, buttons: [{ label: 'Cancelar', value: null }, { label: 'Salvar', kind: 'primary', value: d => d.querySelector('#note-ta').value }], onOpen: d => d.querySelector('textarea').focus() });
+        const text = await UI.dialog({ title: 'Anotação pessoal', body: `<label class="field"><span>Sua anotação sobre esta questão</span><textarea id="note-ta" maxlength="5000">${U.esc(cur ? cur.text : '')}</textarea><small>Fica salva neste aparelho e entra no backup; com a sincronização ligada, vai também para os outros aparelhos.</small></label>`, buttons: [{ label: 'Cancelar', value: null }, { label: 'Salvar', kind: 'primary', value: d => d.querySelector('#note-ta').value }], onOpen: d => d.querySelector('textarea').focus() });
         if (text != null) { await AWSA.notes.set('q:' + qid, cert, qid, text); UI.toast(text.trim() ? 'Anotação salva' : 'Anotação removida', { kind: 'ok' }); if (rerender) rerender(); }
       }
     });
@@ -90,7 +90,7 @@
           return `<div class="mode-row ${i === 0 ? 'lead' : ''}"><div><h3>${U.esc(m.title)}</h3><p>${U.esc(m.desc)}</p></div><div class="params">${modeParams(cert, k)}<br>${U.plural(a, 'questão disponível', 'questões disponíveis')}</div>${disabled ? `<span class="btn" aria-disabled="true" title="Nenhuma questão disponível neste modo ainda">Indisponível</span>` : `<a class="btn ${i === 0 ? 'primary' : ''}" href="#/simulados/novo/${k}">${k === 'custom' || k === 'domain' ? 'Configurar' : 'Iniciar'}</a>`}</div>`;
         }).join('')}</div></section>
         <section class="panel" style="margin-top:24px" aria-labelledby="hist-h"><div class="panel-head"><h2 id="hist-h">Últimos resultados</h2><a class="btn sm ghost" href="#/desempenho?tab=historico">Histórico completo</a></div>
-        ${finished.length ? `<div class="table-wrap" style="border:0"><table><thead><tr><th>Data</th><th>Simulado</th><th class="num">Nota</th><th class="num">Acertos</th><th class="num">Tempo</th><th></th></tr></thead><tbody>${finished.map(e => `<tr><td>${U.fmtDateTime(e.finishedAt)}</td><td>${U.esc(e.title)}</td><td class="num"><b>${e.result.pct}%</b></td><td class="num">${e.result.correct}/${e.result.total}</td><td class="num">${U.fmtDuration(e.result.timeUsedMs)}</td><td><a href="#/resultado/${e.id}">Relatório</a></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><h3>Nenhum simulado finalizado</h3><p>Os resultados ficam guardados neste navegador e podem ser revistos a qualquer momento, com todas as respostas e explicações.</p></div>`}</section>
+        ${finished.length ? `<div class="table-wrap" style="border:0"><table><thead><tr><th>Data</th><th>Simulado</th><th class="num">Nota</th><th class="num">Acertos</th><th class="num">Tempo</th><th></th></tr></thead><tbody>${finished.map(e => `<tr><td>${U.fmtDateTime(e.finishedAt)}</td><td>${U.esc(e.title)}</td><td class="num"><b>${e.result.pct}%</b></td><td class="num">${e.result.correct}/${e.result.total}</td><td class="num">${U.fmtDuration(e.result.timeUsedMs)}</td><td><a href="#/resultado/${e.id}">Relatório</a></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><h3>Nenhum simulado finalizado</h3><p>Os resultados ficam guardados e podem ser revistos a qualquer momento, com todas as respostas e explicações.</p></div>`}</section>
         <p class="muted" style="font-size:var(--fs-1);margin-top:16px">Questões já erradas alguma vez: ${wrongEver} · ainda não corrigidas: ${wrongOpen}. Nenhum simulado repete a mesma combinação de questões de um anterior.</p>
       </div>`;
     },
@@ -426,7 +426,7 @@
         el.innerHTML = `<div class="page">
           <div class="page-head"><div><h1>Correção comentada</h1><p>${U.esc(exam.title)} · ${U.fmtDateTime(exam.finishedAt)}</p></div><a class="btn" href="#/resultado/${exam.id}">Voltar ao relatório</a></div>
           <div class="tabs" role="tablist">${Object.entries(filters).map(([k, l]) => `<button role="tab" type="button" data-f="${k}" aria-selected="${k === f}">${l} (${counts[k]})</button>`).join('')}</div>
-          <div class="exam" style="grid-template-columns:minmax(0,1fr) 300px">
+          <div class="exam review">
             <article class="qcard">${q ? `
               <div class="row" style="justify-content:space-between;margin-bottom:12px"><b>Questão ${i + 1} de ${exam.qids.length}</b><span class="tag ${exam.results[id] ? 'ok' : 'bad'}">${UI.icon(exam.results[id] ? 'check' : 'x', 'sm')}${exam.results[id] ? 'Acertou' : sel.length ? 'Errou' : 'Não respondeu'}</span></div>
               ${R.questionMeta(cert, q, exam.flags.includes(id) ? '<span class="tag warn">' + UI.icon('flag', 'sm') + 'marcada</span>' : '')}
