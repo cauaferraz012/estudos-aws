@@ -222,6 +222,8 @@
       });
     },
     async start() {
+      // safety net: never leave the launch screen covering the app if something fails before the first render
+      setTimeout(() => { const b = document.getElementById('boot'); if (b) b.remove(); }, 8000);
       addEventListener('beforeinstallprompt', e => { e.preventDefault(); AWSA.installPrompt = e; });
       addEventListener('appinstalled', () => { AWSA.installPrompt = null; UI.toast('App instalado. Abra pelo ícone para usar em tela cheia.', { kind: 'ok' }); });
       // app-like: no pinch zoom (iOS Safari ignores user-scalable=no; its gesture events can be cancelled)
@@ -240,6 +242,9 @@
       this.trackNav();
       addEventListener('hashchange', () => { this.trackNav(); this.render(); });
       await this.render();
+      // the launch screen fades into the first rendered screen
+      const boot = document.getElementById('boot');
+      if (boot) { boot.classList.add('out'); setTimeout(() => boot.remove(), 450); }
       AWSA.studyTimer.start(this.cert);
       addEventListener('pagehide', () => AWSA.studyTimer.stop());
       document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); else if (this.wake.want) this.wake.on(); });

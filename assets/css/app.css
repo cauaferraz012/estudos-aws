@@ -668,3 +668,12 @@ body { overscroll-behavior: none; }
 @media (pointer: coarse) {
   .band, .tabbar, .btn, .chip, .sheet, .grades, .line-badge, .band-btn, .rail { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
+
+/* launch screen (same lockup and proportions as tools/splash.html, so the iOS launch image hands over seamlessly) */
+.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #16181b; color: #fff; transition: opacity .35s var(--ease); }
+.boot.out { opacity: 0; pointer-events: none; }
+.boot-lockup { display: grid; justify-items: center; gap: 4.2vmin; transform: translateY(-3vh); }
+.boot-mark { width: 34vmin; height: 34vmin; }
+.boot-wm { font-weight: 800; font-stretch: 115%; letter-spacing: .02em; font-size: 7.2vmin; line-height: 1; }
+.boot-sub { font-weight: 700; letter-spacing: .14em; font-size: 3vmin; color: #9aa1a8; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .boot { transition: none; } }
