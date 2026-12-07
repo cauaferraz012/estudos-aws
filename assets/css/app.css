@@ -657,3 +657,14 @@ body { overscroll-behavior: none; }
 
 /* secondary text inside dark/primary buttons follows the button colour (was grey on black) */
 .grades .btn.dark small, .grades .btn.primary small { color: inherit; opacity: .8; }
+
+/* ---- per-platform polish ---- */
+.back-btn[hidden] { display: none; }
+@media (min-width: 901px) { .back-btn { display: none; } } /* desktop has the rail and the browser's own back */
+#net { cursor: pointer; }
+/* touch-only devices have no keyboard shortcuts to show */
+@media (hover: none) and (pointer: coarse) { #keys-btn { display: none; } }
+/* app feel on touch screens: no text selection or long-press menus on controls (content text stays selectable) */
+@media (pointer: coarse) {
+  .band, .tabbar, .btn, .chip, .sheet, .grades, .line-badge, .band-btn, .rail { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}

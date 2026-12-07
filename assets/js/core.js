@@ -146,6 +146,12 @@
     await DB.putRaw('kv', [rec]);
   }
   // device identity: random, per browser; used for commit messages and per-device study counters
+  AWSA.platform = {
+    get ios() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+    get android() { return /Android/i.test(navigator.userAgent); },
+    get standalone() { return (global.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; },
+    get touch() { return !!(global.matchMedia && matchMedia('(pointer: coarse)').matches); },
+  };
   AWSA.deviceId = (() => { let id = null; return () => { if (id) return id; try { id = localStorage.getItem('awsa:device'); if (!id) { id = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('awsa:device', id); } } catch { id = 'd-mem'; } return id; }; })();
 
   const DB = (AWSA.db = {

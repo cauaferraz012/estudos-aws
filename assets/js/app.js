@@ -43,7 +43,21 @@
       await AWSA.content.ensure(cert);
       if (!silent) this.render();
     },
+    wake: {
+      lock: null, want: false,
+      async on() { this.want = true; try { if ('wakeLock' in navigator && !this.lock && document.visibilityState === 'visible') { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); } } catch { /* denied or unsupported: the screen just follows the system */ } },
+      off() { this.want = false; if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } },
+    },
     navigate(h) { if (location.hash === h) this.render(); else location.hash = h; },
+    // screens visited inside the app (the back arrow never leaves the app, unlike history.back())
+    stack: [],
+    trackNav() { const h = location.hash || '#/', s = this.stack; if (s.length > 1 && s[s.length - 2] === h) s.pop(); else if (s[s.length - 1] !== h) s.push(h); if (s.length > 50) s.shift(); },
+    back() {
+      if (this.stack.length > 1) { this.stack.pop(); location.hash = this.stack[this.stack.length - 1]; return; }
+      const [p0] = this.route ? this.route.parts : [];
+      const parent = { prova: '#/simulados', resultado: '#/simulados', revisao: '#/simulados', questao: '#/questoes', servico: '#/conceitos' }[p0];
+      this.navigate(parent || (this.route && this.route.parts.length > 1 ? '#/' + p0 : '#/mais'));
+    },
     parse() {
       const raw = (location.hash || '#/').slice(1);
       const [path, qs] = raw.split('?');
@@ -56,6 +70,9 @@
       this.focus(false);
       const r = (this.route = this.parse());
       const name = r.parts[0] || 'painel';
+      // phones: a back arrow on every screen that is not one of the bottom tabs
+      const backBtn = UI.$('#back-btn');
+      if (backBtn) backBtn.hidden = ['painel', 'simulados', 'questoes', 'flashcards', 'mais'].includes(name) && r.parts.length < 2;
       const view = AWSA.views[name] || AWSA.views.notfound;
       this.markNav(name);
       const el = this.el;
@@ -106,8 +123,9 @@
       root.innerHTML = `
       <a class="sr-only" href="#main">Ir para o conteúdo</a>
       <header class="band">
+        <button class="band-btn back-btn" id="back-btn" type="button" aria-label="Voltar" hidden>${UI.icon('left')}</button>
         <a class="brand" href="#/" aria-label="AWS ACADEMY — painel">
-          <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#f2c200"/><path d="M6 19h16" stroke="#16181b" stroke-width="3" stroke-linecap="round"/><circle cx="9" cy="19" r="3.2" fill="#fff" stroke="#16181b" stroke-width="2.2"/><circle cx="19" cy="19" r="3.2" fill="#16181b" stroke="#16181b" stroke-width="2.2"/><path d="M14 6v13" stroke="#16181b" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="8" r="3.2" fill="#16181b"/></svg>
+          <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#2a2e33"/><g fill="none" stroke-width="56" stroke-linecap="round"><path d="M104 120 L256 256" stroke="#5b9be0"/><path d="M408 120 L256 256" stroke="#ef6a62"/><path d="M104 392 L256 256" stroke="#2fb287"/><path d="M408 392 L256 256" stroke="#f2c200"/></g><circle cx="256" cy="256" r="74" fill="#fff" stroke="#2a2e33" stroke-width="20"/><circle cx="256" cy="256" r="26" fill="#2a2e33"/></svg>
           <span class="wm">AWS ACADEMY</span>
         </a>
         <nav class="lines" aria-label="Certificação">
@@ -119,7 +137,7 @@
           <input id="q" type="search" placeholder="Buscar questões, serviços, conceitos…" autocomplete="off">
           <kbd aria-hidden="true">/</kbd>
         </form>
-        <span class="net" id="net" title="Status de conexão"><span class="dot"></span><span class="txt">Online</span></span>
+        <span class="net" id="net" title="Status de conexão" role="link" tabindex="0"><span class="dot"></span><span class="txt">Online</span></span>
         <button class="band-btn" id="search-btn" type="button" aria-label="Buscar" style="display:none">${UI.icon('search')}</button>
         <button class="band-btn" id="theme-btn" type="button" aria-label="Alternar tema"></button>
         <button class="band-btn" id="keys-btn" type="button" aria-label="Atalhos de teclado">${UI.icon('keyboard')}</button>
@@ -138,6 +156,11 @@
       UI.$('#search-form').addEventListener('submit', e => { e.preventDefault(); const q = UI.$('#q').value.trim(); if (q) this.navigate('#/busca?q=' + encodeURIComponent(q)); });
       UI.$('#theme-btn').addEventListener('click', () => this.toggleTheme());
       UI.$('#keys-btn').addEventListener('click', () => this.showKeys());
+      // the status in the band opens the sync settings (on phones only its dot is visible)
+      const toSync = () => { this.navigate('#/ajustes'); setTimeout(() => { const p = document.getElementById('sync-panel'); if (p) p.scrollIntoView({ block: 'start' }); }, 300); };
+      UI.$('#net').addEventListener('click', toSync);
+      UI.$('#net').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toSync(); } });
+      UI.$('#back-btn').addEventListener('click', () => this.back());
       UI.bindTips(document.body);
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
       const net = () => {
@@ -146,6 +169,7 @@
         let title = on ? 'Online — tudo funciona; links externos abrem normalmente' : 'Offline — estudo, simulados e dados funcionam; links externos (documentação AWS) não abrem';
         const st = AWSA.sync ? AWSA.sync.state() : { status: 'off' };
         if (st.status === 'syncing') { txt = 'Sincronizando…'; title = 'Enviando e trazendo o progresso do cofre'; }
+        else if (st.status === 'idle' && on && st.dirty) { txt = 'Salvando no cofre…'; title = 'Há mudanças deste aparelho que vão para o cofre em instantes'; }
         else if (st.status === 'idle' && on) { txt = 'Sincronizado'; title = 'Progresso sincronizado com o cofre' + (st.last ? ' em ' + U.fmtDateTime(st.last) : ''); }
         else if (st.status === 'offline' || (st.status !== 'off' && !on)) { txt = 'Offline'; warn = true; title = 'Offline — tudo funciona; as mudanças vão para o cofre quando a internet voltar'; }
         else if (st.status === 'error') { txt = 'Erro na sincronização'; warn = true; title = (st.error || 'Falha ao sincronizar') + ' (veja em Ajustes)'; }
@@ -198,6 +222,8 @@
       });
     },
     async start() {
+      addEventListener('beforeinstallprompt', e => { e.preventDefault(); AWSA.installPrompt = e; });
+      addEventListener('appinstalled', () => { AWSA.installPrompt = null; UI.toast('App instalado. Abra pelo ícone para usar em tela cheia.', { kind: 'ok' }); });
       // app-like: no pinch zoom (iOS Safari ignores user-scalable=no; its gesture events can be cancelled)
       ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
       // desktop: no ctrl+wheel / trackpad pinch / ctrl +/- zoom (ctrl+0 still resets, so nobody gets stuck zoomed)
@@ -211,13 +237,21 @@
       if (AWSA.db.mode !== 'idb') UI.toast('IndexedDB indisponível neste navegador/modo: o progresso fica só na memória. Use exportação de backup.', { kind: 'bad', ms: 9000 });
       AWSA.db.persist();
       await this.setCert(AWSA.prefs.get('cert'), true);
-      addEventListener('hashchange', () => this.render());
+      this.trackNav();
+      addEventListener('hashchange', () => { this.trackNav(); this.render(); });
       await this.render();
       AWSA.studyTimer.start(this.cert);
       addEventListener('pagehide', () => AWSA.studyTimer.stop());
-      document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); else if (this.wake.want) this.wake.on(); });
       this.registerSW();
       if (AWSA.sync) AWSA.sync.start();
+      // iPhone/iPad in Safari (not installed): say once how to install as an app
+      try {
+        if (AWSA.platform.ios && !AWSA.platform.standalone && !localStorage.getItem('awsa:hint-install')) {
+          localStorage.setItem('awsa:hint-install', '1');
+          setTimeout(() => UI.toast('Use como aplicativo: no Safari, toque em Compartilhar e em “Adicionar à Tela de Início”.', { ms: 12000, action: { label: 'Como fazer', fn: () => this.navigate('#/ajustes') } }), 2500);
+        }
+      } catch { /* private mode */ }
     },
     registerSW() {
       if (!('serviceWorker' in navigator) || location.protocol === 'file:') { AWSA.swState = location.protocol === 'file:' ? 'file' : 'unsupported'; return; }

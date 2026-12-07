@@ -125,7 +125,8 @@
         if (e.key === 'ArrowLeft') { i = U.clamp(i - 1, 0, list.length); flipped = false; paint(); return true; }
         return false;
       };
-      app.onLeave(() => { AWSA.keyHandler = null; });
+      app.wake.on();
+      app.onLeave(() => { app.wake.off(); AWSA.keyHandler = null; });
     },
   };
 })(window);

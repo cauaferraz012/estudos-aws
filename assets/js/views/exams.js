@@ -331,7 +331,8 @@
         if (e.key === 'Enter') { const b = UI.$('[data-nav="confirm"]:not([disabled]), [data-nav="next"]:not([disabled])', el); if (b) { e.preventDefault(); b.click(); return true; } }
         return false;
       };
-      app.onLeave(() => { clearInterval(iv); clearInterval(persist); document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', onUnload); AWSA.keyHandler = null; if (exam.status !== 'finished') { accTime(); AWSA.exams.beat(exam); AWSA.exams.save(exam); } app.focus(false); });
+      app.wake.on();
+      app.onLeave(() => { app.wake.off(); clearInterval(iv); clearInterval(persist); document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', onUnload); AWSA.keyHandler = null; if (exam.status !== 'finished') { accTime(); AWSA.exams.beat(exam); AWSA.exams.save(exam); } app.focus(false); });
     },
   };
 

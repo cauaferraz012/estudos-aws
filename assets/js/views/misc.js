@@ -226,6 +226,16 @@
     </div>`;
   }
 
+  function installBox() {
+    const P = AWSA.platform;
+    if (P.standalone) return '<p class="tag ok">Instalado: você está usando o app pelo ícone.</p>';
+    if (location.protocol === 'file:') return '';
+    if (AWSA.installPrompt) return '<div class="btn-row"><button class="btn dark" type="button" id="install-btn">' + UI.icon('download', 'sm') + 'Instalar o app neste aparelho</button></div>';
+    if (P.ios) return '<div class="note">' + UI.icon('info') + '<div><b>Para instalar no iPhone/iPad:</b> no Safari, toque em <b>Compartilhar</b> (o quadrado com a seta) e depois em <b>Adicionar à Tela de Início</b>. Use sempre pelo ícone: o app abre em tela cheia e funciona offline. O app instalado guarda os dados separado do Safari; conecte a sincronização nele.</div></div>';
+    if (P.android) return '<div class="note">' + UI.icon('info') + '<div><b>Para instalar no Android:</b> no Chrome, abra o menu ⋮ e toque em <b>Instalar app</b> (ou “Adicionar à tela inicial”).</div></div>';
+    return '<div class="note">' + UI.icon('info') + '<div><b>Para instalar no computador:</b> no Chrome ou no Edge, clique no ícone de instalar na barra de endereços.</div></div>';
+  }
+
   AWSA.views.ajustes = {
     async render() {
       const p = AWSA.prefs.all();
@@ -262,6 +272,7 @@
 
         <section class="panel" style="margin-top:24px"><div class="panel-head"><h2>Modo offline e instalação</h2><span class="tag ${navigator.onLine ? 'ok' : 'warn'}">${navigator.onLine ? 'Online' : 'Offline'}</span></div><div class="panel-body stack" style="font-size:var(--fs-2)">
           <p>${U.esc(swText)}</p>
+          <div id="install-box">${installBox()}</div>
           <div class="table-wrap"><table><thead><tr><th>Funciona offline</th><th>Precisa de internet</th></tr></thead><tbody><tr><td>Simulados, cronômetro, correção, banco de questões, conceitos, flashcards, desempenho, plano, busca, backup e importação</td><td>Abrir links da documentação oficial da AWS, baixar atualizações do conteúdo e sincronizar com o cofre (sem internet, as mudanças esperam a conexão voltar)</td></tr></tbody></table></div></div></section>
 
         <section class="panel" style="margin-top:24px;border-color:var(--bad)"><div class="panel-head"><h2 style="color:var(--bad)">Apagar dados</h2></div><div class="panel-body stack">
@@ -270,6 +281,13 @@
       </div>`;
     },
     mount({ el, app }) {
+      UI.on(el, 'click', '#install-btn', async () => {
+        const p = AWSA.installPrompt; if (!p) return;
+        p.prompt();
+        try { await p.userChoice; } catch { /* closed */ }
+        AWSA.installPrompt = null;
+        const box = UI.$('#install-box', el); if (box) box.innerHTML = installBox();
+      });
       const syncEl = UI.$('#sync-panel', el);
       const repaint = () => { if (document.body.contains(syncEl)) syncEl.innerHTML = syncInner(); };
       if (AWSA.sync) app.onLeave(AWSA.sync.on(() => { const f = syncEl.querySelector('#sync-form'); if (f && f.contains(document.activeElement)) return; repaint(); }));
@@ -310,7 +328,14 @@
       UI.$$('label.btn', el).forEach(l => l.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); l.querySelector('input').click(); } }));
       UI.$('#export', el).addEventListener('click', async () => {
         const data = await Backup.export();
-        download(`aws-academy-backup-${U.todayKey()}.json`, JSON.stringify(data));
+        const name = `aws-academy-backup-${U.todayKey()}.json`, text = JSON.stringify(data);
+        // phones: the share sheet saves straight to Files / Drive / WhatsApp; elsewhere a normal download
+        let shared = false;
+        try {
+          const file = new File([text], name, { type: 'application/json' });
+          if (AWSA.platform.touch && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Backup da AWS ACADEMY' }); shared = true; }
+        } catch (err) { if (err && err.name === 'AbortError') return; }
+        if (!shared) download(name, text);
         await AWSA.db.kvSet('lastBackup', Date.now());
         UI.toast('Backup exportado', { kind: 'ok' });
       });
