@@ -116,7 +116,7 @@
   const Backup = (AWSA.backup = {
     async export() {
       const data = {};
-      for (const s of AWSA.db.stores) data[s] = await AWSA.db.all(s);
+      for (const s of AWSA.db.stores) data[s] = (await AWSA.db.all(s)).filter(x => !(s === 'kv' && typeof x.k === 'string' && x.k.startsWith('sync:')));
       return { app: 'AWS ACADEMY', schema: 1, exportedAt: new Date().toISOString(), contentVersion: (AWSA.content.meta() || {}).version || null, prefs: AWSA.prefs.all(), data };
     },
     validate(obj) {
@@ -144,7 +144,16 @@
           if (mode === 'merge') { const have = new Set((await AWSA.db.all('attempts')).map(a => a.qid + '|' + a.ts)); items = items.filter(a => !have.has(a.qid + '|' + a.ts)); }
           items = items.map(a => { const c = Object.assign({}, a); delete c.id; return c; });
           for (const a of items) await AWSA.db.put('attempts', a);
-        } else await AWSA.db.putMany(s, items);
+        } else {
+          if (s === 'kv') items = items.filter(x => !(typeof x.k === 'string' && x.k.startsWith('sync:')));
+          if (mode === 'merge') {
+            const key = s === 'kv' ? 'k' : s === 'days' ? 'day' : 'id';
+            const have = new Map((await AWSA.db.all(s)).map(x => [x[key], x]));
+            if (s === 'days') items = items.map(x => (have.has(x.day) ? AWSA.study.mergeDay(have.get(x.day), x) : x));
+            else items = items.filter(x => { const h = have.get(x[key]); return !h || (x._u || 0) >= (h._u || 0); });
+          }
+          await AWSA.db.putMany(s, items);
+        }
       }
       if (v.prefs && mode === 'replace') Object.entries(v.prefs).forEach(([k, val]) => { if (k in AWSA.prefs.defaults) AWSA.prefs.set(k, val); });
     },
@@ -182,6 +191,41 @@
   const readFile = file => new Promise((res, rej) => { if (file.size > 50 * 1024 * 1024) return rej(new Error('Arquivo maior que 50 MB.')); const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsText(file); });
 
   /* ============================================================== settings */
+  /* ------------------------------------------------------------ device sync panel (assets/js/sync.js) */
+  const SYNC_TAG = { idle: ['ok', 'Ligada'], syncing: ['', 'Sincronizando…'], offline: ['warn', 'Sem internet'], error: ['bad', 'Erro'], off: ['', 'Desligada'] };
+  function syncInner() {
+    const st = AWSA.sync ? AWSA.sync.state() : { status: 'off' };
+    const [cls, label] = SYNC_TAG[st.status] || SYNC_TAG.off;
+    const head = `<div class="panel-head"><h2 id="sync-h">Sincronização entre aparelhos</h2><span class="tag pill ${cls}">${label}</span></div>`;
+    if (!AWSA.sync || st.status === 'off') {
+      let lastRepo = ''; try { lastRepo = localStorage.getItem('awsa:sync-repo') || ''; } catch { /* ignore */ }
+      return head + `<div class="panel-body stack">
+        <p style="font-size:var(--fs-2)">Use o mesmo progresso no PC e no celular. Ele fica num repositório <b>privado</b> do seu GitHub (o cofre) e sincroniza sozinho: ao abrir o app, alguns segundos depois de cada atividade e ao sair. Sem internet, tudo continua funcionando e as mudanças vão quando a conexão voltar.</p>
+        <form id="sync-form" class="stack" autocomplete="off">
+          <div class="grid cols-2">
+            <label class="field"><span>Repositório privado do cofre</span><input type="text" name="repo" value="${U.esc(lastRepo)}" placeholder="seuusuario/estudos-aws-dados" autocapitalize="off" spellcheck="false" required></label>
+            <label class="field"><span>Chave de acesso (token)</span><input type="password" name="token" placeholder="github_pat_…" autocapitalize="off" spellcheck="false" required></label>
+          </div>
+          <div class="btn-row"><button class="btn dark" type="submit">Conectar e sincronizar</button></div>
+        </form>
+        <details class="sync-help"><summary>Como criar a chave de acesso (uma vez por aparelho)</summary><ol>
+          <li>Abra <a href="https://github.com/settings/personal-access-tokens/new?name=AWS+ACADEMY+cofre&amp;description=Sincroniza+o+progresso+da+AWS+ACADEMY&amp;contents=write&amp;expires_in=365" target="_blank" rel="noopener">a criação de chave no GitHub</a>. O nome, a validade e a permissão já vêm preenchidos.</li>
+          <li>Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque só o repositório do cofre.</li>
+          <li>Confira em <b>Permissions</b> que <b>Contents</b> está como <b>Read and write</b>. Não precisa de mais nada.</li>
+          <li>Escolha a validade mais longa disponível, gere a chave e copie (ela começa com <code>github_pat_</code>). O GitHub só mostra a chave uma vez.</li>
+          <li>Cole aqui com o nome do repositório e toque em <b>Conectar e sincronizar</b>.</li></ol></details>
+        <div class="note">${UI.icon('info')}<div>A chave fica guardada só neste aparelho e nunca entra nos backups. Como ela só acessa o repositório do cofre, ninguém consegue mexer no resto da sua conta com ela. Se ela expirar, o app avisa: gere outra e conecte de novo.</div></div>
+      </div>`;
+    }
+    const when = st.last ? U.fmtDateTime(st.last) : 'ainda não';
+    const line = { idle: `Última sincronização: ${when}.`, syncing: 'Sincronizando agora…', offline: `Sem internet: as mudanças deste aparelho vão para o cofre quando a conexão voltar. Última sincronização: ${when}.`, error: U.esc(st.error || 'Falha ao sincronizar.') }[st.status] || '';
+    return head + `<div class="panel-body stack">
+      <p style="font-size:var(--fs-2)">Conectado ao cofre <b>${U.esc(st.repo || '')}</b>. ${line}</p>
+      <div class="btn-row"><button class="btn dark" type="button" id="sync-now" ${st.status === 'syncing' ? 'disabled' : ''}>${UI.icon('refresh', 'sm')}Sincronizar agora</button><button class="btn" type="button" id="sync-off">Desconectar este aparelho</button></div>
+      <p class="muted" style="font-size:var(--fs-1)">Desconectar não apaga nada: o progresso continua neste aparelho e no cofre. Para reconectar, cole a chave de novo.</p>
+    </div>`;
+  }
+
   AWSA.views.ajustes = {
     async render() {
       const p = AWSA.prefs.all();
@@ -203,10 +247,12 @@
           <label class="row" style="gap:8px;font-size:var(--fs-2)"><input type="checkbox" name="reduceMotion" ${p.reduceMotion ? 'checked' : ''}>Reduzir animações</label>
           <div><button class="btn dark" type="submit">Salvar preferências</button></div></form>
 
+        <section class="panel" style="margin-top:24px" aria-labelledby="sync-h" id="sync-panel">${syncInner()}</section>
+
         <section class="panel" style="margin-top:24px"><div class="panel-head"><h2>Dados neste navegador</h2><span class="tag ${AWSA.db.mode === 'idb' ? 'ok' : 'bad'}">${AWSA.db.mode === 'idb' ? 'IndexedDB ativo' : 'Somente memória'}</span></div><div class="panel-body stack">
           <dl class="strip"><div><dt>Respostas</dt><dd>${U.fmtNum(counts.attempts)}</dd></div><div><dt>Simulados</dt><dd>${counts.exams}</dd></div><div><dt>Flashcards em estudo</dt><dd>${counts.srs}</dd></div><div><dt>Marcações</dt><dd>${counts.marks}</dd></div><div><dt>Anotações</dt><dd>${counts.notes}</dd></div><div><dt>Dias de estudo</dt><dd>${counts.days}</dd></div></dl>
           ${est ? `<p class="muted" style="font-size:var(--fs-2)">Espaço usado: ${(est.usage / 1048576).toFixed(1).replace('.', ',')} MB de ${(est.quota / 1073741824).toFixed(1).replace('.', ',')} GB disponíveis para este site.</p>` : ''}
-          <div class="note">${UI.icon('info')}<div>Os dados ficam só neste navegador e neste dispositivo; não há sincronização entre aparelhos. Abrir o app por outro endereço (arquivo x servidor local) também conta como “outro site”. Use o backup para levar seu progresso.</div></div>
+          <div class="note">${UI.icon('info')}<div>Sem a sincronização ligada (acima), os dados ficam só neste navegador e neste dispositivo. Abrir o app por outro endereço (arquivo x servidor local) também conta como “outro site”. Use o backup para levar seu progresso.</div></div>
           <div class="btn-row"><button class="btn dark" type="button" id="export">${UI.icon('download', 'sm')}Exportar backup (JSON)</button><label class="btn" tabindex="0">${UI.icon('upload', 'sm')}Importar backup<input type="file" id="import" accept="application/json,.json" hidden></label></div></div></section>
 
         <section class="panel" style="margin-top:24px"><div class="panel-head"><h2>Expandir o banco de questões</h2></div><div class="panel-body stack">
@@ -224,6 +270,32 @@
       </div>`;
     },
     mount({ el, app }) {
+      const syncEl = UI.$('#sync-panel', el);
+      const repaint = () => { if (document.body.contains(syncEl)) syncEl.innerHTML = syncInner(); };
+      if (AWSA.sync) app.onLeave(AWSA.sync.on(() => { const f = syncEl.querySelector('#sync-form'); if (f && f.contains(document.activeElement)) return; repaint(); }));
+      syncEl.addEventListener('submit', async e => {
+        if (e.target.id !== 'sync-form') return;
+        e.preventDefault();
+        const fd = new FormData(e.target), btn = e.target.querySelector('button[type="submit"]');
+        btn.disabled = true; btn.textContent = 'Conectando…';
+        try {
+          await AWSA.sync.connect({ repo: fd.get('repo'), token: fd.get('token') });
+          try { localStorage.setItem('awsa:sync-repo', AWSA.sync.state().repo || ''); } catch { /* ignore */ }
+          UI.toast('Aparelho conectado ao cofre e sincronizado.', { kind: 'ok' });
+          repaint();
+        } catch (err) { btn.disabled = false; btn.textContent = 'Conectar e sincronizar'; UI.toast(err.message || String(err), { kind: 'bad', ms: 9000 }); }
+      });
+      syncEl.addEventListener('click', async e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.id === 'sync-now') {
+          await AWSA.sync.now().catch(() => {});
+          const st = AWSA.sync.state();
+          if (st.status === 'error') UI.toast(st.error, { kind: 'bad', ms: 8000 }); else if (st.status === 'offline') UI.toast('Sem internet agora; a sincronização acontece quando a conexão voltar.'); else UI.toast('Sincronizado', { kind: 'ok' });
+        } else if (b.id === 'sync-off') {
+          if (await UI.confirm('Desconectar este aparelho?', 'O progresso continua neste aparelho e no cofre; só a sincronização automática para aqui. Para voltar, cole a chave de novo.', 'Desconectar')) { AWSA.sync.disconnect(); repaint(); UI.toast('Aparelho desconectado do cofre.'); }
+        }
+      });
       UI.$('#prefs', el).addEventListener('submit', e => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -282,7 +354,7 @@
       UI.on(el, 'click', '[data-reset]', async (e, b) => {
         const which = b.dataset.reset;
         const word = 'APAGAR';
-        const typed = await UI.dialog({ title: which === 'all' ? 'Apagar todos os dados?' : `Apagar dados de ${which}?`, body: `<p>Esta ação não pode ser desfeita. Digite <b>${word}</b> para confirmar.</p><input type="text" id="confirm-word" autocomplete="off" aria-label="Digite ${word}">`, buttons: [{ label: 'Cancelar', value: null }, { label: 'Apagar', kind: 'danger solid', value: d => d.querySelector('#confirm-word').value }], onOpen: d => d.querySelector('input').focus() });
+        const typed = await UI.dialog({ title: which === 'all' ? 'Apagar todos os dados?' : `Apagar dados de ${which}?`, body: `<p>Esta ação não pode ser desfeita. Digite <b>${word}</b> para confirmar.</p>${AWSA.sync && AWSA.sync.connected() ? '<p><b>A sincronização está ligada:</b> os mesmos dados também serão apagados no cofre e nos outros aparelhos.</p>' : ''}<input type="text" id="confirm-word" autocomplete="off" aria-label="Digite ${word}">`, buttons: [{ label: 'Cancelar', value: null }, { label: 'Apagar', kind: 'danger solid', value: d => d.querySelector('#confirm-word').value }], onOpen: d => d.querySelector('input').focus() });
         if (typed !== word) { if (typed != null) UI.toast('Confirmação incorreta; nada foi apagado.'); return; }
         if (which === 'all') { await AWSA.db.clearAll(); AWSA.prefs.reset(); }
         else {

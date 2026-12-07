@@ -140,8 +140,19 @@
       UI.$('#keys-btn').addEventListener('click', () => this.showKeys());
       UI.bindTips(document.body);
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
-      const net = () => { const el = UI.$('#net'); const on = navigator.onLine; el.classList.toggle('off', !on); el.querySelector('.txt').textContent = on ? 'Online' : 'Offline'; el.title = on ? 'Online — tudo funciona; links externos abrem normalmente' : 'Offline — estudo, simulados e dados funcionam; links externos (documentação AWS) não abrem'; };
+      const net = () => {
+        const el = UI.$('#net'); const on = navigator.onLine;
+        let txt = on ? 'Online' : 'Offline', warn = !on;
+        let title = on ? 'Online — tudo funciona; links externos abrem normalmente' : 'Offline — estudo, simulados e dados funcionam; links externos (documentação AWS) não abrem';
+        const st = AWSA.sync ? AWSA.sync.state() : { status: 'off' };
+        if (st.status === 'syncing') { txt = 'Sincronizando…'; title = 'Enviando e trazendo o progresso do cofre'; }
+        else if (st.status === 'idle' && on) { txt = 'Sincronizado'; title = 'Progresso sincronizado com o cofre' + (st.last ? ' em ' + U.fmtDateTime(st.last) : ''); }
+        else if (st.status === 'offline' || (st.status !== 'off' && !on)) { txt = 'Offline'; warn = true; title = 'Offline — tudo funciona; as mudanças vão para o cofre quando a internet voltar'; }
+        else if (st.status === 'error') { txt = 'Erro na sincronização'; warn = true; title = (st.error || 'Falha ao sincronizar') + ' (veja em Ajustes)'; }
+        el.classList.toggle('off', warn); el.querySelector('.txt').textContent = txt; el.title = title;
+      };
       addEventListener('online', net); addEventListener('offline', net); net();
+      if (AWSA.sync) AWSA.sync.on(net);
     },
     async switchCert(cert) {
       if (cert === this.cert) return;
@@ -201,6 +212,7 @@
       addEventListener('pagehide', () => AWSA.studyTimer.stop());
       document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); });
       this.registerSW();
+      if (AWSA.sync) AWSA.sync.start();
     },
     registerSW() {
       if (!('serviceWorker' in navigator) || location.protocol === 'file:') { AWSA.swState = location.protocol === 'file:' ? 'file' : 'unsupported'; return; }

@@ -227,7 +227,7 @@ kbd { font-family: inherit; font-size: var(--fs-1); font-weight: 600; line-heigh
 .field { display: grid; gap: 6px; }
 .field > span, .field > legend { font-size: var(--fs-1); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
 .field small { color: var(--text-3); font-size: var(--fs-1); }
-input[type="text"], input[type="search"], input[type="number"], input[type="date"], select, textarea { min-height: 40px; border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--surface); padding: 0 calc(var(--c) * 1.5); font-size: var(--fs-2); width: 100%; }
+input[type="text"], input[type="search"], input[type="password"], input[type="number"], input[type="date"], select, textarea { min-height: 40px; border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--surface); padding: 0 calc(var(--c) * 1.5); font-size: var(--fs-2); width: 100%; }
 textarea { padding: var(--c) calc(var(--c) * 1.5); min-height: 96px; resize: vertical; line-height: 1.5; }
 input:hover, select:hover, textarea:hover { border-color: var(--text-3); }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
@@ -636,3 +636,7 @@ mark { background: var(--select-bg); color: inherit; border-radius: 2px; padding
   .main { padding: 0; }
   body { background: #fff; }
 }
+
+/* device sync panel (Ajustes) */
+.sync-help summary { cursor: pointer; font-weight: 700; font-size: var(--fs-2); }
+.sync-help ol { margin: var(--c) 0 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: var(--fs-2); }

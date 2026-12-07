@@ -132,23 +132,61 @@
   }
   const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
+  // ---- change tracking for the device sync (assets/js/sync.js)
+  // Every ordinary write stamps `_u` (last-modified time) so two devices can keep the newest version of a record;
+  // deletions leave a tombstone and clears leave a wipe marker, so they reach the other device instead of the
+  // record coming back. kv keys starting with "sync:" are this device's own sync bookkeeping and never travel.
+  const isSyncKv = k => typeof k === 'string' && k.startsWith('sync:');
+  const tracked = (store, v) => !(store === 'kv' && v && isSyncKv(v.k));
+  const changed = store => { if (DB.onChange) { try { DB.onChange(store); } catch (e) { console.error(e); } } };
+  async function addMeta(name, entry) {
+    const rec = (await DB.get('kv', 'sync:' + name)) || { k: 'sync:' + name, v: [] };
+    rec.v.push(entry);
+    if (name === 'tombs') { const min = Date.now() - 180 * 864e5; rec.v = rec.v.filter(t => t.t >= min); }
+    await DB.putRaw('kv', [rec]);
+  }
+  // device identity: random, per browser; used for commit messages and per-device study counters
+  AWSA.deviceId = (() => { let id = null; return () => { if (id) return id; try { id = localStorage.getItem('awsa:device'); if (!id) { id = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('awsa:device', id); } } catch { id = 'd-mem'; } return id; }; })();
+
   const DB = (AWSA.db = {
     get mode() { return mode; },
     open: openIDB,
+    onChange: null, // set by sync.js
     async get(store, key) {
       if ((await openIDB()) === null) return memStore(store).get(key);
       return tx(store, false, st => reqP(st.get(key)));
     },
     async put(store, value) {
-      if ((await openIDB()) === null) { const def = STORES[store]; if (def.autoIncrement && value[def.keyPath] == null) value[def.keyPath] = memStore(store).size + 1; memStore(store).set(value[def.keyPath], value); return value[def.keyPath]; }
-      return tx(store, true, st => reqP(st.put(value)));
+      if (tracked(store, value)) value._u = Date.now();
+      let r;
+      if ((await openIDB()) === null) { const def = STORES[store]; if (def.autoIncrement && value[def.keyPath] == null) value[def.keyPath] = memStore(store).size + 1; memStore(store).set(value[def.keyPath], value); r = value[def.keyPath]; }
+      else r = await tx(store, true, st => reqP(st.put(value)));
+      if (tracked(store, value)) changed(store);
+      return r;
     },
     async putMany(store, values) {
       if (!values.length) return;
-      if ((await openIDB()) === null) { values.forEach(v => DB.put(store, v)); return; }
+      const now = Date.now();
+      values.forEach(v => { if (tracked(store, v)) v._u = now; });
+      await DB.putRaw(store, values);
+      changed(store);
+    },
+    // writes exactly what it is given: no `_u` stamp, no change notification (sync and bookkeeping use it)
+    async putRaw(store, values) {
+      if (!values.length) return;
+      if ((await openIDB()) === null) { const def = STORES[store]; values.forEach(v => { if (def.autoIncrement && v[def.keyPath] == null) v[def.keyPath] = memStore(store).size + 1; memStore(store).set(v[def.keyPath], v); }); return; }
       return tx(store, true, st => { values.forEach(v => st.put(v)); });
     },
     async del(store, key) {
+      if (store === 'kv' && isSyncKv(key)) return DB.delRaw(store, key);
+      // attempts have per-device ids, so their tombstone is the attempt itself (question + moment)
+      let tk = key;
+      if (store === 'attempts') { const a = await DB.get('attempts', key); tk = a ? a.qid + '|' + a.ts : null; }
+      await DB.delRaw(store, key);
+      if (tk != null) await addMeta('tombs', { s: store, k: tk, t: Date.now() });
+      changed(store);
+    },
+    async delRaw(store, key) {
       if ((await openIDB()) === null) return memStore(store).delete(key);
       return tx(store, true, st => reqP(st.delete(key)));
     },
@@ -161,8 +199,12 @@
       return tx(store, false, st => reqP(st.index(index).getAll(value)));
     },
     async clear(store) {
-      if ((await openIDB()) === null) return memStore(store).clear();
-      return tx(store, true, st => reqP(st.clear()));
+      const keep = store === 'kv' ? (await DB.all('kv')).filter(r => isSyncKv(r.k)) : [];
+      if ((await openIDB()) === null) memStore(store).clear();
+      else await tx(store, true, st => reqP(st.clear()));
+      if (keep.length) await DB.putRaw('kv', keep);
+      await addMeta('wipes', { s: store, t: Date.now() });
+      changed(store);
     },
     async clearAll() { for (const s of Object.keys(STORES)) await DB.clear(s); },
     stores: Object.keys(STORES),

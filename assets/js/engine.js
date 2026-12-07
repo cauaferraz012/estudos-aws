@@ -124,11 +124,39 @@
     async logDay({ seconds = 0, questions = 0, correct = 0, cards = 0, cert = null }) {
       const day = U.todayKey();
       const d = this._days.get(day) || { day, seconds: 0, questions: 0, correct: 0, cards: 0, certs: {} };
-      d.seconds += seconds; d.questions += questions; d.correct += correct; d.cards += cards;
-      if (cert) { d.certs[cert] = d.certs[cert] || { seconds: 0, questions: 0 }; d.certs[cert].seconds += seconds; d.certs[cert].questions += questions; }
+      // counters live per device (d.dev[deviceId]) and the totals are their sum, so a PC and a phone that
+      // study on the same day add up after a sync instead of one overwriting the other
+      d.dev = Study.devOf(d);
+      const me = AWSA.deviceId();
+      const e = (d.dev[me] = d.dev[me] || { seconds: 0, questions: 0, correct: 0, cards: 0, certs: {} });
+      e.seconds += seconds; e.questions += questions; e.correct += correct; e.cards += cards;
+      if (cert) { e.certs[cert] = e.certs[cert] || { seconds: 0, questions: 0 }; e.certs[cert].seconds += seconds; e.certs[cert].questions += questions; }
+      Study.sumDay(d);
       this._days.set(day, d);
       await DB.put('days', d);
       return d;
+    },
+    // per-device counters of a day record; records written before this existed become the "legacy" device
+    devOf(d) {
+      if (d.dev) return d.dev;
+      return d.seconds || d.questions || d.cards || d.correct ? { legacy: { seconds: d.seconds || 0, questions: d.questions || 0, correct: d.correct || 0, cards: d.cards || 0, certs: d.certs || {} } } : {};
+    },
+    sumDay(d) {
+      const t = { seconds: 0, questions: 0, correct: 0, cards: 0, certs: {} };
+      for (const e of Object.values(d.dev || {})) {
+        t.seconds += e.seconds || 0; t.questions += e.questions || 0; t.correct += e.correct || 0; t.cards += e.cards || 0;
+        for (const [c, x] of Object.entries(e.certs || {})) { t.certs[c] = t.certs[c] || { seconds: 0, questions: 0 }; t.certs[c].seconds += x.seconds || 0; t.certs[c].questions += x.questions || 0; }
+      }
+      return Object.assign(d, t);
+    },
+    // two versions of the same day: a device's own counters only grow, so keep the larger entry per device
+    mergeDay(a, b) {
+      const da = Study.devOf(a), db = Study.devOf(b), dev = {};
+      const size = e => (e.seconds || 0) + (e.questions || 0) + (e.correct || 0) + (e.cards || 0);
+      for (const k of new Set([...Object.keys(da), ...Object.keys(db)])) dev[k] = !da[k] ? db[k] : !db[k] ? da[k] : size(db[k]) > size(da[k]) ? db[k] : da[k];
+      const out = Study.sumDay({ day: a.day, dev });
+      out._u = Math.max(a._u || 0, b._u || 0);
+      return out;
     },
     days() { return Array.from(this._days.values()).sort((a, b) => a.day.localeCompare(b.day)); },
     today() { return this._days.get(U.todayKey()) || { day: U.todayKey(), seconds: 0, questions: 0, correct: 0, cards: 0, certs: {} }; },
@@ -593,6 +621,11 @@
   /* ================================================================ boot */
   AWSA.boot = async function () {
     await DB.open();
+    await Promise.all([H.load(), Study.load(), SRS.load(), Cards.load(), Marks.load(), Notes.load()]);
+  };
+  // re-read every in-memory cache from IndexedDB (after a sync brought records from another device)
+  AWSA.reload = async function () {
+    Study._days.clear(); SRS._state.clear(); Cards._c.clear(); Marks._m.clear(); Notes._n.clear();
     await Promise.all([H.load(), Study.load(), SRS.load(), Cards.load(), Marks.load(), Notes.load()]);
   };
   AWSA.isCorrect = isCorrect;
