@@ -1,0 +1,223 @@
+/* AWS ACADEMY — application shell: router, certification switch, theme, shortcuts, offline status. */
+(function (global) {
+  'use strict';
+  const AWSA = global.AWSA;
+  const U = AWSA.util, UI = AWSA.ui;
+  AWSA.views = AWSA.views || {};
+
+  const NAV = [
+    { href: '#/', icon: 'home', label: 'Painel', key: 'painel' },
+    { href: '#/simulados', icon: 'exam', label: 'Simulados', key: 'simulados' },
+    { href: '#/questoes', icon: 'list', label: 'Banco de questões', key: 'questoes' },
+    { href: '#/conceitos', icon: 'book', label: 'Conceitos', key: 'conceitos' },
+    { href: '#/flashcards', icon: 'cards', label: 'Flashcards', key: 'flashcards', count: 'due' },
+    { sep: true },
+    { href: '#/desempenho', icon: 'chart', label: 'Meu desempenho', key: 'desempenho' },
+    { href: '#/caderno', icon: 'notebook', label: 'Caderno de erros', key: 'caderno', count: 'wrong' },
+    { href: '#/plano', icon: 'calendar', label: 'Plano de estudos', key: 'plano' },
+    { href: '#/glossario', icon: 'glossary', label: 'Glossário e siglas', key: 'glossario' },
+    { sep: true },
+    { href: '#/fontes', icon: 'sources', label: 'Fontes e atualizações', key: 'fontes' },
+    { href: '#/ajustes', icon: 'settings', label: 'Ajustes e dados', key: 'ajustes' },
+  ];
+  const TABS = [
+    { href: '#/', icon: 'home', label: 'Painel', key: 'painel' },
+    { href: '#/simulados', icon: 'exam', label: 'Simulados', key: 'simulados' },
+    { href: '#/questoes', icon: 'list', label: 'Questões', key: 'questoes' },
+    { href: '#/flashcards', icon: 'cards', label: 'Flashcards', key: 'flashcards' },
+    { href: '#/mais', icon: 'more', label: 'Mais', key: 'mais' },
+  ];
+
+  const App = (AWSA.app = {
+    cert: null,
+    route: null,
+    el: null,
+    cleanup: [],
+    focus(on) { document.querySelector('.app').classList.toggle('focus', !!on); },
+    onLeave(fn) { this.cleanup.push(fn); },
+    async setCert(cert, silent) {
+      if (!AWSA.CERTS[cert]) cert = 'CLF-C02';
+      this.cert = cert; AWSA.prefs.set('cert', cert);
+      document.documentElement.dataset.cert = AWSA.cert(cert).slug;
+      UI.$$('.line-badge').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cert === cert)));
+      await AWSA.content.ensure(cert);
+      if (!silent) this.render();
+    },
+    navigate(h) { if (location.hash === h) this.render(); else location.hash = h; },
+    parse() {
+      const raw = (location.hash || '#/').slice(1);
+      const [path, qs] = raw.split('?');
+      const parts = path.split('/').filter(Boolean);
+      const query = Object.fromEntries(new URLSearchParams(qs || ''));
+      return { parts, query, path: '/' + parts.join('/') };
+    },
+    async render() {
+      this.cleanup.splice(0).forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+      this.focus(false);
+      const r = (this.route = this.parse());
+      const name = r.parts[0] || 'painel';
+      const view = AWSA.views[name] || AWSA.views.notfound;
+      this.markNav(name);
+      const el = this.el;
+      el.setAttribute('aria-busy', 'true');
+      try {
+        await AWSA.content.ensure(this.cert);
+        const out = await view.render({ el, route: r, cert: this.cert, app: this });
+        if (typeof out === 'string') el.innerHTML = out;
+        if (view.mount) await view.mount({ el, route: r, cert: this.cert, app: this });
+      } catch (err) {
+        console.error(err);
+        el.innerHTML = `<div class="page narrow"><div class="note bad">${UI.icon('alert')}<div><b>Algo deu errado ao abrir esta tela.</b><p>${U.esc(err.message || String(err))}</p><p style="margin-top:8px"><a href="#/">Voltar ao painel</a></p></div></div></div>`;
+      }
+      el.removeAttribute('aria-busy');
+      if (!r.query.keepScroll) window.scrollTo(0, 0);
+      const h1 = el.querySelector('h1');
+      document.title = (h1 ? h1.textContent.trim() + ' · ' : '') + 'AWS ACADEMY';
+      this.updateCounts();
+    },
+    markNav(name) {
+      const alias = { prova: 'simulados', resultado: 'simulados', revisao: 'simulados', pratica: 'questoes', questao: 'questoes', servico: 'conceitos', busca: '' };
+      const key = alias[name] != null ? alias[name] : name;
+      UI.$$('.rail a, .tabbar a').forEach(a => a.removeAttribute('aria-current'));
+      UI.$$(`.rail a[data-key="${key}"], .tabbar a[data-key="${key}"]`).forEach(a => a.setAttribute('aria-current', 'page'));
+      if (['glossario', 'plano', 'fontes', 'ajustes', 'desempenho', 'caderno', 'conceitos', 'mais'].includes(key)) UI.$$('.tabbar a[data-key="mais"]').forEach(a => a.setAttribute('aria-current', 'page'));
+    },
+    updateCounts() {
+      const due = AWSA.flash.dueCount(this.cert);
+      const wrong = Array.from(AWSA.history.map(this.cert).values()).filter(h => h.lastCorrect === false).length;
+      UI.$$('.rail .count').forEach(c => { const v = c.dataset.count === 'due' ? due : wrong; c.textContent = v; c.hidden = !v; });
+    },
+    applyTheme() {
+      const t = AWSA.prefs.get('theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+      document.documentElement.classList.toggle('reduce-motion', !!AWSA.prefs.get('reduceMotion'));
+      const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      const btn = UI.$('#theme-btn'); if (btn) { btn.innerHTML = UI.icon(dark ? 'sun' : 'moon'); btn.setAttribute('aria-label', dark ? 'Usar tema claro' : 'Usar tema escuro'); }
+      const meta = UI.$('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#050607' : '#16181b';
+    },
+    toggleTheme() {
+      const t = AWSA.prefs.get('theme');
+      const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      AWSA.prefs.set('theme', dark ? 'light' : 'dark');
+      this.applyTheme();
+    },
+    shell() {
+      const root = document.getElementById('app');
+      root.innerHTML = `
+      <a class="sr-only" href="#main">Ir para o conteúdo</a>
+      <header class="band">
+        <a class="brand" href="#/" aria-label="AWS ACADEMY — painel">
+          <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#f2c200"/><path d="M6 19h16" stroke="#16181b" stroke-width="3" stroke-linecap="round"/><circle cx="9" cy="19" r="3.2" fill="#fff" stroke="#16181b" stroke-width="2.2"/><circle cx="19" cy="19" r="3.2" fill="#16181b" stroke="#16181b" stroke-width="2.2"/><path d="M14 6v13" stroke="#16181b" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="8" r="3.2" fill="#16181b"/></svg>
+          <span class="wm">AWS ACADEMY</span>
+        </a>
+        <nav class="lines" aria-label="Certificação">
+          ${AWSA.CERT_IDS.map(id => { const c = AWSA.cert(id); return `<button class="line-badge" type="button" data-cert="${id}" aria-pressed="false" title="${U.esc(c.name)} (${id})">${UI.certCode(id)}<span class="long">${U.esc(c.shortName)}</span><span class="short sr-only">${id}</span></button>`; }).join('')}
+        </nav>
+        <form class="band-search" role="search" action="#" id="search-form">
+          ${UI.icon('search', 'sm')}
+          <label class="sr-only" for="q">Buscar</label>
+          <input id="q" type="search" placeholder="Buscar questões, serviços, conceitos…" autocomplete="off">
+          <kbd aria-hidden="true">/</kbd>
+        </form>
+        <span class="net" id="net" title="Status de conexão"><span class="dot"></span><span class="txt">Online</span></span>
+        <button class="band-btn" id="search-btn" type="button" aria-label="Buscar" style="display:none">${UI.icon('search')}</button>
+        <button class="band-btn" id="theme-btn" type="button" aria-label="Alternar tema"></button>
+        <button class="band-btn" id="keys-btn" type="button" aria-label="Atalhos de teclado">${UI.icon('keyboard')}</button>
+      </header>
+      <nav class="rail" aria-label="Seções">
+        ${NAV.map(n => n.sep ? '<div class="sep" role="separator"></div>' : `<a href="${n.href}" data-key="${n.key}">${UI.icon(n.icon)}<span>${n.label}</span>${n.count ? `<span class="count" data-count="${n.count}" hidden></span>` : ''}</a>`).join('')}
+        <div class="rail-foot">Conteúdo original baseado nos guias oficiais CLF-C02 v1.3 e AIF-C01 v1.2. Sem afiliação com a AWS.</div>
+      </nav>
+      <main class="main" id="main" tabindex="-1"></main>
+      <nav class="tabbar" aria-label="Navegação principal">
+        ${TABS.map(t => `<a href="${t.href}" data-key="${t.key}">${UI.icon(t.icon)}<span>${t.label}</span></a>`).join('')}
+      </nav>`;
+      root.className = 'app';
+      this.el = UI.$('#main');
+      UI.$$('.line-badge').forEach(b => b.addEventListener('click', () => this.switchCert(b.dataset.cert)));
+      UI.$('#search-form').addEventListener('submit', e => { e.preventDefault(); const q = UI.$('#q').value.trim(); if (q) this.navigate('#/busca?q=' + encodeURIComponent(q)); });
+      UI.$('#theme-btn').addEventListener('click', () => this.toggleTheme());
+      UI.$('#keys-btn').addEventListener('click', () => this.showKeys());
+      UI.bindTips(document.body);
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+      const net = () => { const el = UI.$('#net'); const on = navigator.onLine; el.classList.toggle('off', !on); el.querySelector('.txt').textContent = on ? 'Online' : 'Offline'; el.title = on ? 'Online — tudo funciona; links externos abrem normalmente' : 'Offline — estudo, simulados e dados funcionam; links externos (documentação AWS) não abrem'; };
+      addEventListener('online', net); addEventListener('offline', net); net();
+    },
+    async switchCert(cert) {
+      if (cert === this.cert) return;
+      const r = this.parse();
+      const certBound = ['prova', 'resultado', 'revisao', 'pratica', 'questao', 'servico'].includes(r.parts[0]) || (r.parts[0] === 'conceitos' && r.parts[1]);
+      await this.setCert(cert, true);
+      UI.toast(`Ambiente: ${AWSA.cert(cert).name}`);
+      if (certBound) this.navigate('#/'); else this.render();
+    },
+    showKeys() {
+      UI.dialog({
+        title: 'Atalhos de teclado',
+        body: `<div class="kbd-list">
+          <kbd>/</kbd><span>Buscar</span><kbd>?</kbd><span>Mostrar atalhos</span>
+          <kbd>g</kbd><span>seguido de <kbd>p</kbd> painel · <kbd>s</kbd> simulados · <kbd>q</kbd> questões · <kbd>c</kbd> conceitos · <kbd>f</kbd> flashcards · <kbd>d</kbd> desempenho</span>
+          <kbd>t</kbd><span>Alternar tema claro/escuro</span>
+          <kbd>1</kbd><span>… <kbd>6</kbd> ou <kbd>A</kbd>… <kbd>F</kbd>: marcar alternativa (na questão)</span>
+          <kbd>←</kbd><span><kbd>→</kbd> questão anterior / próxima</span>
+          <kbd>M</kbd><span>Marcar questão para revisão</span>
+          <kbd>Enter</kbd><span>Confirmar resposta (correção imediata) ou avançar</span>
+          <kbd>Espaço</kbd><span>Virar flashcard · <kbd>1</kbd>–<kbd>4</kbd> avaliar (errei, difícil, bom, fácil)</span>
+        </div>`,
+        buttons: [{ label: 'Fechar', value: true, kind: 'primary' }],
+      });
+    },
+    keys() {
+      let g = false, gt;
+      document.addEventListener('keydown', e => {
+        const tag = (e.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (document.querySelector('dialog[open]')) return;
+        if (g) {
+          g = false; clearTimeout(gt);
+          const map = { p: '#/', s: '#/simulados', q: '#/questoes', c: '#/conceitos', f: '#/flashcards', d: '#/desempenho', e: '#/caderno', l: '#/glossario' };
+          if (map[e.key]) { e.preventDefault(); this.navigate(map[e.key]); }
+          return;
+        }
+        if (e.key === '/') { e.preventDefault(); const q = UI.$('#q'); if (q && q.offsetParent) q.focus(); else this.navigate('#/busca'); return; }
+        if (e.key === '?') { e.preventDefault(); this.showKeys(); return; }
+        if (AWSA.keyHandler && AWSA.keyHandler(e)) return;
+        if (e.key === 'g') { g = true; gt = setTimeout(() => (g = false), 900); return; }
+        if (e.key === 't') { this.toggleTheme(); }
+      });
+    },
+    async start() {
+      this.shell();
+      this.applyTheme();
+      this.keys();
+      try { await AWSA.boot(); }
+      catch (e) { console.error(e); UI.toast('O armazenamento local não abriu; os dados desta sessão não serão salvos.', { kind: 'bad', ms: 8000 }); }
+      if (AWSA.db.mode !== 'idb') UI.toast('IndexedDB indisponível neste navegador/modo: o progresso fica só na memória. Use exportação de backup.', { kind: 'bad', ms: 9000 });
+      AWSA.db.persist();
+      await this.setCert(AWSA.prefs.get('cert'), true);
+      addEventListener('hashchange', () => this.render());
+      await this.render();
+      AWSA.studyTimer.start(this.cert);
+      addEventListener('pagehide', () => AWSA.studyTimer.stop());
+      document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); });
+      this.registerSW();
+    },
+    registerSW() {
+      if (!('serviceWorker' in navigator) || location.protocol === 'file:') { AWSA.swState = location.protocol === 'file:' ? 'file' : 'unsupported'; return; }
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        AWSA.swState = 'active';
+        reg.addEventListener('updatefound', () => {
+          const w = reg.installing;
+          if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) UI.toast('Nova versão do conteúdo disponível.', { action: { label: 'Atualizar', run: () => location.reload() }, ms: 12000 }); });
+        });
+      }).catch(() => { AWSA.swState = 'error'; });
+    },
+  });
+
+  AWSA.views.notfound = { render: () => `<div class="page narrow"><div class="empty"><h3>Página não encontrada</h3><p>O endereço não corresponde a nenhuma seção.</p><a class="btn primary" href="#/">Ir para o painel</a></div></div>` };
+  AWSA.views.mais = {
+    render: () => `<div class="page narrow"><div class="page-head"><h1>Mais seções</h1></div><div class="panel"><div class="qlist">${NAV.filter(n => !n.sep && !['painel', 'simulados', 'questoes', 'flashcards'].includes(n.key)).map(n => `<a class="qitem" href="${n.href}"><div class="row" style="gap:12px">${UI.icon(n.icon)}<b>${n.label}</b></div>${UI.icon('right')}</a>`).join('')}<a class="qitem" href="#/busca"><div class="row" style="gap:12px">${UI.icon('search')}<b>Buscar</b></div>${UI.icon('right')}</a></div></div></div>`,
+  };
+
+  document.addEventListener('DOMContentLoaded', () => App.start());
+})(window);
