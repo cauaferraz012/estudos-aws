@@ -152,6 +152,7 @@
     get standalone() { return (global.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; },
     get touch() { return !!(global.matchMedia && matchMedia('(pointer: coarse)').matches); },
   };
+  AWSA.haptic = (ms = 10) => { try { if (navigator.vibrate && AWSA.platform.android && !document.documentElement.classList.contains('reduce-motion')) navigator.vibrate(ms); } catch { /* not allowed */ } };
   AWSA.deviceId = (() => { let id = null; return () => { if (id) return id; try { id = localStorage.getItem('awsa:device'); if (!id) { id = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('awsa:device', id); } } catch { id = 'd-mem'; } return id; }; })();
 
   const DB = (AWSA.db = {

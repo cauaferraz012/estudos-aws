@@ -204,7 +204,7 @@ kbd { font-family: inherit; font-size: var(--fs-1); font-weight: 600; line-heigh
 /* ------------------------------------------------------------- primitives */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--c); min-height: 40px; padding: 0 calc(var(--c) * 2); border-radius: var(--r); border: 1px solid var(--rule-strong); background: var(--surface); color: var(--text); font-size: var(--fs-2); font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background var(--t) var(--ease), border-color var(--t) var(--ease), transform 80ms; }
 .btn:hover { border-color: var(--text); }
-.btn:active { transform: translateY(1px); }
+.btn:active { transform: scale(.96); }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 .btn.dark { background: var(--ink); border-color: var(--ink); color: var(--band-text); }
@@ -669,11 +669,63 @@ body { overscroll-behavior: none; }
   .band, .tabbar, .btn, .chip, .sheet, .grades, .line-badge, .band-btn, .rail { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 
-/* launch screen (same lockup and proportions as tools/splash.html, so the iOS launch image hands over seamlessly) */
-.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #16181b; color: #fff; transition: opacity .35s var(--ease); }
-.boot.out { opacity: 0; pointer-events: none; }
-.boot-lockup { display: grid; justify-items: center; gap: 4.2vmin; transform: translateY(-3vh); }
-.boot-mark { width: 34vmin; height: 34vmin; }
+/* ---- launch: the lockup draws itself, then hands over to the app (same proportions as tools/splash.html) ---- */
+.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #16181b; color: #fff; transition: opacity .45s var(--ease) .05s; }
+.boot-lockup { display: grid; justify-items: center; gap: 4.2vmin; transform: translateY(-3vh); transition: transform .55s var(--ease); }
+.boot-mark { width: 34vmin; height: 34vmin; overflow: visible; }
 .boot-wm { font-weight: 800; font-stretch: 115%; letter-spacing: .02em; font-size: 7.2vmin; line-height: 1; }
 .boot-sub { font-weight: 700; letter-spacing: .14em; font-size: 3vmin; color: #9aa1a8; text-transform: uppercase; }
-@media (prefers-reduced-motion: reduce) { .boot { transition: none; } }
+/* entrance (PC, Android, Safari tab): the station appears, the four lines draw out of it, then the name rises */
+@keyframes boot-pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes boot-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes boot-rise { from { opacity: 0; transform: translateY(1.8vmin); } to { opacity: 1; transform: none; } }
+.boot-station { transform-box: fill-box; transform-origin: center; animation: boot-pop .4s var(--ease) both; }
+.boot-mark path { stroke-dasharray: 100; animation: boot-draw .55s var(--ease) .15s both; }
+.boot-mark path:nth-child(2) { animation-delay: .21s; }
+.boot-mark path:nth-child(3) { animation-delay: .27s; }
+.boot-mark path:nth-child(4) { animation-delay: .33s; }
+.boot-wm { animation: boot-rise .45s var(--ease) .45s both; }
+.boot-sub { animation: boot-rise .45s var(--ease) .56s both; }
+/* iPhone/iPad home-screen app: it opens from an identical still launch image, so the lockup starts complete */
+:root.boot-static .boot-lockup *, :root.boot-static .boot-mark path { animation: none; }
+/* exit: the lockup grows a little and fades while the app rises in */
+.boot.out { opacity: 0; pointer-events: none; }
+.boot.out .boot-lockup { transform: translateY(-3vh) scale(1.06); }
+:root.booting .app { opacity: 0; }
+:root.booting #main { transform: translateY(14px); }
+:root.boot-reveal .app { transition: opacity .5s var(--ease) .1s; }
+:root.boot-reveal #main { transition: transform .65s var(--ease) .1s; }
+/* reduced motion (system or the app setting): no drawing, no movement, only the fade */
+@media (prefers-reduced-motion: reduce) {
+  .boot-lockup *, .boot-mark path { animation: none !important; }
+  :root.booting #main { transform: none; }
+  .boot.out .boot-lockup { transform: translateY(-3vh); }
+}
+:root.reduce-motion .boot-lockup *, :root.reduce-motion .boot-mark path { animation: none !important; }
+:root.reduce-motion.booting #main { transform: none; }
+
+/* ---- motion: screens, exam, flashcards and every touch ---- */
+@keyframes in-forward { from { opacity: 0; transform: translateX(28px); } }
+@keyframes in-back { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes in-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes in-fade { from { opacity: 0; } }
+@keyframes pick { 0% { transform: scale(.97); } 55% { transform: scale(1.015); } 100% { transform: none; } }
+@keyframes tab-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.15); } 100% { transform: none; } }
+@keyframes tab-line { from { transform: scaleX(0); } }
+.enter-forward, .enter-next { animation: in-forward .28s var(--ease) backwards; }
+.enter-back, .enter-prev { animation: in-back .28s var(--ease) backwards; }
+.enter-tab, .enter-rise { animation: in-rise .26s var(--ease) backwards; }
+.enter-fade { animation: in-fade .22s var(--ease) backwards; }
+.picked { animation: pick .3s var(--ease); }
+/* press feedback */
+.btn, .band-btn, .line-badge, .chip, .sheet button, .sheet a, .opt, .qitem, .ready-card, .tabbar a, .tabbar button, .station { transition: transform .12s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease), box-shadow .15s var(--ease); }
+.band-btn:active, .line-badge:active, .chip:active, .sheet button:active, .sheet a:active { transform: scale(.94); }
+.opt:active, .ready-card:active { transform: scale(.985); }
+.qitem:active { background: var(--surface-3); }
+.tabbar a, .tabbar button { position: relative; }
+.tabbar a:active .icon, .tabbar button:active .icon { transform: scale(.85); }
+.tabbar .icon { transition: transform .12s var(--ease); }
+.tabbar [aria-current="page"] .icon { animation: tab-pop .34s var(--ease); }
+.tabbar [aria-current="page"]::before { content: ''; position: absolute; top: 0; left: 32%; right: 32%; height: 3px; border-radius: 0 0 3px 3px; background: var(--text); animation: tab-line .3s var(--ease) both; }
+dialog[open] { animation: in-rise .22s var(--ease); }
+dialog[open]::backdrop { animation: in-fade .22s var(--ease); }

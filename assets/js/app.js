@@ -41,17 +41,33 @@
       document.documentElement.dataset.cert = AWSA.cert(cert).slug;
       UI.$$('.line-badge').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cert === cert)));
       await AWSA.content.ensure(cert);
-      if (!silent) this.render();
+      if (!silent) { this.navDir = 'tab'; this.render(); }
     },
     wake: {
       lock: null, want: false,
       async on() { this.want = true; try { if ('wakeLock' in navigator && !this.lock && document.visibilityState === 'visible') { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); } } catch { /* denied or unsupported: the screen just follows the system */ } },
       off() { this.want = false; if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } },
     },
+    // launch → app: wait for the entrance animation to finish (from first paint), then the launch screen grows a
+    // little and fades while the app rises in. On an iPhone home-screen app the launch screen starts complete.
+    reveal() {
+      const root = document.documentElement, boot = document.getElementById('boot');
+      if (!boot) { root.classList.remove('booting'); return; }
+      const still = root.classList.contains('boot-static') || root.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const wait = still ? 0 : Math.max(0, (window.__bootT0 || 0) + 1050 - performance.now());
+      setTimeout(() => {
+        root.classList.add('boot-reveal');
+        requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.remove('booting'); boot.classList.add('out'); }));
+        setTimeout(() => { boot.remove(); root.classList.remove('boot-reveal'); }, 750);
+      }, wait);
+    },
     navigate(h) { if (location.hash === h) this.render(); else location.hash = h; },
     // screens visited inside the app (the back arrow never leaves the app, unlike history.back())
     stack: [],
-    trackNav() { const h = location.hash || '#/', s = this.stack; if (s.length > 1 && s[s.length - 2] === h) s.pop(); else if (s[s.length - 1] !== h) s.push(h); if (s.length > 50) s.shift(); },
+    // direction of the next screen transition: back (popped), tab (between bottom tabs) or forward (deeper)
+    navDir: null,
+    isRoot: h => ['#/', '#/simulados', '#/questoes', '#/flashcards', '#/mais'].includes((h || '#/').split('?')[0]),
+    trackNav() { const h = location.hash || '#/', s = this.stack; const prev = s[s.length - 1]; if (s.length > 1 && s[s.length - 2] === h) { s.pop(); this.navDir = 'back'; } else if (s[s.length - 1] !== h) { s.push(h); this.navDir = this.isRoot(h) && this.isRoot(prev) ? 'tab' : 'forward'; } if (s.length > 50) s.shift(); },
     back() {
       if (this.stack.length > 1) { this.stack.pop(); location.hash = this.stack[this.stack.length - 1]; return; }
       const [p0] = this.route ? this.route.parts : [];
@@ -87,6 +103,10 @@
         el.innerHTML = `<div class="page narrow"><div class="note bad">${UI.icon('alert')}<div><b>Algo deu errado ao abrir esta tela.</b><p>${U.esc(err.message || String(err))}</p><p style="margin-top:8px"><a href="#/">Voltar ao painel</a></p></div></div></div>`;
       }
       el.removeAttribute('aria-busy');
+      // the new screen enters in the direction of travel (the first render is the launch screen's job)
+      const dir = this.navDir || 'fade'; this.navDir = null;
+      if (this.rendered && el.firstElementChild) { const s = el.firstElementChild; s.classList.add('enter-' + dir); s.addEventListener('animationend', () => s.classList.remove('enter-' + dir), { once: true }); }
+      this.rendered = true;
       if (!r.query.keepScroll) window.scrollTo(0, 0);
       const h1 = el.querySelector('h1');
       document.title = (h1 ? h1.textContent.trim() + ' · ' : '') + 'AWS ACADEMY';
@@ -116,7 +136,9 @@
       const t = AWSA.prefs.get('theme');
       const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       AWSA.prefs.set('theme', dark ? 'light' : 'dark');
-      this.applyTheme();
+      // a soft crossfade between the themes where the browser supports view transitions
+      const calm = document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (document.startViewTransition && !calm) document.startViewTransition(() => this.applyTheme()); else this.applyTheme();
     },
     shell() {
       const root = document.getElementById('app');
@@ -222,8 +244,8 @@
       });
     },
     async start() {
-      // safety net: never leave the launch screen covering the app if something fails before the first render
-      setTimeout(() => { const b = document.getElementById('boot'); if (b) b.remove(); }, 8000);
+      // iOS only shows :active (the press feedback) when the page listens to touches
+      document.addEventListener('touchstart', () => {}, { passive: true });
       addEventListener('beforeinstallprompt', e => { e.preventDefault(); AWSA.installPrompt = e; });
       addEventListener('appinstalled', () => { AWSA.installPrompt = null; UI.toast('App instalado. Abra pelo ícone para usar em tela cheia.', { kind: 'ok' }); });
       // app-like: no pinch zoom (iOS Safari ignores user-scalable=no; its gesture events can be cancelled)
@@ -242,9 +264,7 @@
       this.trackNav();
       addEventListener('hashchange', () => { this.trackNav(); this.render(); });
       await this.render();
-      // the launch screen fades into the first rendered screen
-      const boot = document.getElementById('boot');
-      if (boot) { boot.classList.add('out'); setTimeout(() => boot.remove(), 450); }
+      this.reveal();
       AWSA.studyTimer.start(this.cert);
       addEventListener('pagehide', () => AWSA.studyTimer.stop());
       document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); else if (this.wake.want) this.wake.on(); });

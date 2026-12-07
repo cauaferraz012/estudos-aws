@@ -51,14 +51,23 @@
   <link rel="stylesheet" href="assets/css/app.css">
   <script>
     /* Apply the saved theme before first paint to avoid a flash. */
-    (function () { try { var p = JSON.parse(localStorage.getItem('awsa:prefs') || '{}'); if (p.theme === 'light' || p.theme === 'dark') document.documentElement.dataset.theme = p.theme; } catch (e) {} })();
+    (function () {
+      var r = document.documentElement;
+      r.classList.add('booting');
+      // iPhone/iPad home-screen app: it opens from a still launch image identical to #boot, so #boot starts complete
+      if (navigator.standalone === true) r.classList.add('boot-static');
+      try { var p = JSON.parse(localStorage.getItem('awsa:prefs') || '{}'); if (p.theme === 'light' || p.theme === 'dark') r.dataset.theme = p.theme; if (p.reduceMotion) r.classList.add('reduce-motion'); } catch (e) {}
+      window.__bootT0 = (window.performance && performance.now()) || 0;
+      // safety net: if the app never renders, never leave the launch screen covering the page
+      setTimeout(function () { r.classList.remove('booting'); var b = document.getElementById('boot'); if (b) b.remove(); }, 10000);
+    })();
   </script>
 </head>
 <body>
   <!-- launch screen while the app loads: the same lockup as the iPhone/iPad launch images (tools/splash.html) -->
   <div class="boot" id="boot" role="status" aria-label="Carregando AWS ACADEMY">
     <div class="boot-lockup">
-      <svg class="boot-mark" viewBox="0 0 512 512" aria-hidden="true"><g fill="none" stroke-width="40" stroke-linecap="round"><path d="M96 120 L256 256" stroke="#5b9be0"/><path d="M416 120 L256 256" stroke="#ef6a62"/><path d="M96 392 L256 256" stroke="#2fb287"/><path d="M416 392 L256 256" stroke="#f2c200"/></g><circle cx="256" cy="256" r="62" fill="#fff" stroke="#16181b" stroke-width="18"/><circle cx="256" cy="256" r="22" fill="#16181b"/></svg>
+      <svg class="boot-mark" viewBox="0 0 512 512" aria-hidden="true"><g fill="none" stroke-width="40" stroke-linecap="round"><path pathLength="100" d="M256 256 L96 120" stroke="#5b9be0"/><path pathLength="100" d="M256 256 L416 120" stroke="#ef6a62"/><path pathLength="100" d="M256 256 L96 392" stroke="#2fb287"/><path pathLength="100" d="M256 256 L416 392" stroke="#f2c200"/></g><g class="boot-station"><circle cx="256" cy="256" r="62" fill="#fff" stroke="#16181b" stroke-width="18"/><circle cx="256" cy="256" r="22" fill="#16181b"/></g></svg>
       <div class="boot-wm">AWS ACADEMY</div>
       <div class="boot-sub">CLF-C02 · AIF-C01</div>
     </div>

@@ -252,7 +252,8 @@
           </aside>
         </div>`;
       };
-      const go = i => { if (i < 0 || i >= exam.qids.length) return; accTime(); exam.current = i; if (!exam.visited.includes(exam.qids[i])) exam.visited.push(exam.qids[i]); save(); paint(); el.querySelector('.qcard').focus({ preventScroll: true }); window.scrollTo({ top: 0 }); };
+      const enter = (sel, cls) => { const n = el.querySelector(sel); if (n) { n.classList.add(cls); n.addEventListener('animationend', () => n.classList.remove(cls), { once: true }); } };
+      const go = i => { if (i < 0 || i >= exam.qids.length) return; const dir = i > exam.current ? 'next' : 'prev'; accTime(); exam.current = i; if (!exam.visited.includes(exam.qids[i])) exam.visited.push(exam.qids[i]); save(); paint(); enter('.qcard', 'enter-' + dir); el.querySelector('.qcard').focus({ preventScroll: true }); window.scrollTo({ top: 0 }); };
       const select = oi => {
         const qid = exam.qids[exam.current]; const q = AWSA.content.question(cert, qid);
         if (exam.locked[qid]) return;
@@ -261,6 +262,7 @@
         else if (sel.includes(oi)) sel = sel.filter(x => x !== oi);
         else { if (sel.length >= q.answer.length) { UI.toast(`Esta questão pede exatamente ${q.answer.length} alternativas. Desmarque uma antes.`); return; } sel.push(oi); }
         AWSA.exams.setAnswer(exam, qid, sel); save(); paint();
+        enter(`.opt[data-oi="${oi}"]`, 'picked'); AWSA.haptic();
       };
       const finish = async (reason = 'user') => {
         if (finishing) return; finishing = true;
@@ -285,13 +287,13 @@
         const a = b.dataset.nav;
         if (a === 'prev') go(exam.current - 1);
         else if (a === 'next') go(exam.current + 1);
-        else if (a === 'flag') { AWSA.exams.toggleFlag(exam, exam.qids[exam.current]); save(); paint(); }
+        else if (a === 'flag') { AWSA.exams.toggleFlag(exam, exam.qids[exam.current]); save(); paint(); enter('[data-nav="flag"]', 'picked'); AWSA.haptic(); }
         else if (a === 'finish') askFinish();
         else if (a === 'pause') { AWSA.exams.setPaused(exam, !exam.timer.paused); await AWSA.exams.save(exam); paint(); }
         else if (a === 'confirm') {
           accTime();
           const ok = await AWSA.exams.confirm(exam, exam.qids[exam.current]);
-          paint();
+          paint(); enter('.feedback', 'enter-rise'); AWSA.haptic(ok ? 10 : [12, 60, 12]);
           UI.toast(ok ? 'Correta!' : 'Incorreta — veja a explicação', { kind: ok ? 'ok' : 'bad', ms: 2200 });
           if (exam.adaptive && exam.qids.length >= exam.adaptive.target && Object.keys(exam.locked).length >= exam.adaptive.target) UI.toast('Última questão do adaptativo. Encerre para ver o relatório.', { ms: 5000 });
           app.updateCounts();

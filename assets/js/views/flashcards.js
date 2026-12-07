@@ -104,12 +104,14 @@
         done.n++; done[g === 0 ? 'again' : g === 3 ? 'hard' : g === 4 ? 'good' : 'easy']++;
         AWSA.study.logDay({ cards: 1, cert });
         if (g === 0 && !requeued.has(f.id)) { requeued.add(f.id); list.splice(Math.min(list.length, i + 4), 0, f); }
-        i++; flipped = false; paint();
+        i++; flipped = false; paint(); AWSA.haptic(); enterCard('enter-next');
       };
+      // paint() rebuilds the card, so start it from the old side and let the CSS transition turn it
+      const enterCard = cls => { const c = UI.$('.fc', el); if (c) { c.classList.add(cls); c.addEventListener('animationend', () => c.classList.remove(cls), { once: true }); } };
       paint();
-      UI.on(el, 'click', '#card, #flip', () => { flipped = !flipped; paint(); const c = UI.$('#card', el); if (c) c.focus(); });
+      UI.on(el, 'click', '#card, #flip', () => { flipped = !flipped; paint(); const fc = UI.$('.fc', el); if (fc) { fc.classList.toggle('flipped', !flipped); void fc.offsetWidth; fc.classList.toggle('flipped', flipped); } const c = UI.$('#card', el); if (c) c.focus(); });
       UI.on(el, 'click', '[data-g]', (e, b) => grade(Number(b.dataset.g)));
-      UI.on(el, 'click', '[data-nav]', (e, b) => { i = U.clamp(i + Number(b.dataset.nav), 0, list.length); flipped = false; paint(); });
+      UI.on(el, 'click', '[data-nav]', (e, b) => { const step = Number(b.dataset.nav); i = U.clamp(i + step, 0, list.length); flipped = false; paint(); enterCard(step > 0 ? 'enter-next' : 'enter-prev'); });
       UI.on(el, 'click', '#shuffle', () => { list = list.slice(0, i).concat(U.shuffle(list.slice(i))); flipped = false; paint(); UI.toast('Cartões restantes embaralhados'); });
       UI.on(el, 'click', '[data-flag]', async (e, b) => {
         const f = list[i]; const s = AWSA.srs.get(f.id); const cur = !!(s && s.flags && s.flags[b.dataset.flag]);
