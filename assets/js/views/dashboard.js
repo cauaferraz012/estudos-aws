@@ -46,11 +46,14 @@
       const recs = AWSA.stats.recommendations(cert);
       const recColor = r => r.kind === 'domain' ? AWSA.domainOf(cert, r.domain).color : 'var(--text)';
       const meta = AWSA.content.meta().certs[cert] || {};
+      // exam countdown (date set in the study plan; the plan syncs with the other devices)
+      const examDays = {};
+      for (const id of AWSA.CERT_IDS) { const p = (await AWSA.db.kvGet('plan:' + id, {})) || {}; examDays[id] = p.examDate ? U.daysBetween(U.todayKey(), p.examDate) : null; }
       const readyCard = id => {
         const r = ready[id], c = AWSA.cert(id);
         const p = r.parts;
         return `<button class="ready-card" type="button" data-cert="${id}" aria-current="${id === cert}" aria-label="Prontidão ${c.shortName}: ${r.value}%. ${id === cert ? 'Ambiente atual' : 'Trocar para este ambiente'}">
-          <span class="what"><b>${UI.certCode(id)}${U.esc(c.shortName)} · <span class="nw">${id}</span></b><span class="meta"><span>Prontidão estimada</span><span>${U.plural(r.answered, 'resposta', 'respostas')}</span><span>${U.plural(r.exams, 'simulado longo', 'simulados longos')}</span></span>
+          <span class="what"><b>${UI.certCode(id)}${U.esc(c.shortName)} · <span class="nw">${id}</span></b><span class="meta"><span>Prontidão estimada</span><span>${U.plural(r.answered, 'resposta', 'respostas')}</span><span>${U.plural(r.exams, 'simulado longo', 'simulados longos')}</span>${examDays[id] != null && examDays[id] >= 0 ? `<span class="exam-days">${examDays[id] === 0 ? 'prova hoje' : 'prova em ' + U.plural(examDays[id], 'dia', 'dias')}</span>` : ''}</span>
             <span class="parts" aria-hidden="true"><span>Desempenho<i style="--v:${Math.round(p.perf * 100)}%"></i></span><span>Cobertura<i style="--v:${Math.round(p.coverage * 100)}%"></i></span><span>Simulados<i style="--v:${Math.round(p.examScore * 100)}%"></i></span><span>Constância<i style="--v:${Math.round(p.consistency * 100)}%"></i></span></span></span>
           <span class="fig">${r.value}<small>%</small></span>
         </button>`;
@@ -78,6 +81,13 @@
           </div>
           <div class="stack-lg">
             ${await continueBlock(cert)}
+            ${(() => { const rv = AWSA.review.state(cert), fcDue = AWSA.flash.dueCount(cert), n = Math.min(20, rv.due.length);
+              return `<section class="panel" aria-labelledby="rev-h"><div class="panel-head"><h2 id="rev-h">Revisão do dia</h2></div><div class="panel-body stack">
+                ${n || fcDue ? `<p style="font-size:var(--fs-2)">${rv.due.length ? `<b>${U.plural(rv.due.length, 'questão errada', 'questões erradas')}</b> para rever hoje` : 'Nenhuma questão para rever hoje'}${fcDue ? ` e <b>${U.plural(fcDue, 'flashcard', 'flashcards')}</b> vencidos` : ''}. Cada acerto seguido afasta a questão (2, 6, 14 dias); 4 acertos seguidos e ela sai da revisão.</p>
+                <div class="btn-row">${n ? `<button class="btn primary" type="button" id="rev-start">${UI.icon('play', 'sm')}Rever ${U.plural(n, 'questão', 'questões')}</button>` : ''}${fcDue ? `<a class="btn" href="#/flashcards/estudar?f=due">${UI.icon('cards', 'sm')}Flashcards de hoje</a>` : ''}</div>`
+                : `<p style="font-size:var(--fs-2)">Tudo em dia. ${rv.next ? `A próxima questão volta para revisão em ${U.fmtDate(rv.next)}.` : 'Quando você errar uma questão, ela volta aqui para ser revista no tempo certo.'}${rv.graduated ? ` ${U.plural(rv.graduated, 'questão já foi consolidada', 'questões já foram consolidadas')}.` : ''}</p>`}
+                ${examDays[cert] == null ? `<p class="muted" style="font-size:var(--fs-1)">Sem data de prova definida. <a href="#/plano">Defina no Plano de estudos</a> para ver a contagem regressiva e a meta diária até lá.</p>` : ''}
+              </div></section>`; })()}
             <section class="panel" aria-labelledby="rec-h">
               <div class="panel-head"><h2 id="rec-h">Recomendado agora</h2></div>
               <div class="panel-body"><div class="recs">${recs.map(r => `<div class="rec"><span class="dot" style="background:${recColor(r)}"></span><div>${U.esc(r.text)}${r.action ? `<br><a href="${r.action.href}">${U.esc(r.action.label)}</a>` : ''}</div></div>`).join('')}</div></div>
@@ -91,7 +101,18 @@
         </div>
       </div>`;
     },
-    mount({ el, app }) {
+    mount({ el, app, cert }) {
+      const rv = UI.$('#rev-start', el);
+      if (rv) rv.addEventListener('click', async () => {
+        const ids = AWSA.review.state(cert).due.slice(0, 20);
+        try {
+          const existing = await AWSA.exams.active(cert);
+          if (existing && !(await UI.confirm('Há um simulado em andamento', `“${existing.title}” será descartado.`, 'Descartar e começar', true))) return;
+          if (existing) await AWSA.exams.remove(existing.id);
+          const ex = await AWSA.exams.create(cert, 'practice', { ids, count: ids.length, title: 'Revisão do dia', balanceDomains: false, unseenBoost: 0, avoidLast: 0, wrongBoost: 3 });
+          app.navigate('#/prova/' + ex.id);
+        } catch (err) { UI.toast(err.message, { kind: 'bad' }); }
+      });
       UI.$$('.ready-card', el).forEach(b => b.addEventListener('click', () => { if (b.dataset.cert !== app.cert) app.switchCert(b.dataset.cert); }));
     },
   };

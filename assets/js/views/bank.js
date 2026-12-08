@@ -97,7 +97,7 @@
           <article class="qcard">${R.questionMeta(cert, q)}<p class="stem">${U.esc(q.stem)}</p>${R.choose(q)}
             ${R.options(q, order, { selected: sel, reveal: revealed })}
             ${revealed ? `<div class="feedback ${AWSA.isCorrect(q, sel) ? 'ok' : 'bad'}"><h3>${UI.icon(AWSA.isCorrect(q, sel) ? 'check' : 'x')}${AWSA.isCorrect(q, sel) ? 'Resposta correta' : 'Resposta incorreta'}</h3>${R.explanation(cert, q)}${R.qActions(cert, q)}</div>` : ''}
-            <div class="qnav">${revealed ? `<a class="btn" href="#/questoes">Voltar ao banco</a><button class="btn dark" type="button" id="next-q">Próxima questão parecida${UI.icon('right', 'sm')}</button>` : `<span></span><button class="btn primary" type="button" id="confirm" ${sel.length ? '' : 'disabled'}>Confirmar resposta</button>`}</div>
+            <div class="qnav">${revealed ? `<a class="btn" href="#/questoes">Voltar ao banco</a><button class="btn dark" type="button" id="next-q">Próxima questão parecida${UI.icon('right', 'sm')}</button>` : `<button class="btn ghost sm" type="button" data-act="report" data-q="${q.id}" aria-pressed="${!!AWSA.marks.report(q.id)}">${UI.icon('flag', 'sm')}<span>${AWSA.marks.report(q.id) ? 'Problema reportado' : 'Reportar problema'}</span></button><button class="btn primary" type="button" id="confirm" ${sel.length ? '' : 'disabled'}>Confirmar resposta</button>`}</div>
           </article></div>`;
       };
       paint();

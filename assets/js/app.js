@@ -280,6 +280,13 @@
       document.addEventListener('visibilitychange', () => { if (document.hidden) AWSA.studyTimer.tick(); else if (this.wake.want) this.wake.on(); });
       this.registerSW();
       if (AWSA.sync) AWSA.sync.start();
+      try {
+        const st = AWSA.sync && AWSA.sync.state();
+        if (st && st.status !== 'off' && st.daysLeft != null && st.daysLeft <= 30 && localStorage.getItem('awsa:key-warned') !== U.todayKey()) {
+          localStorage.setItem('awsa:key-warned', U.todayKey());
+          setTimeout(() => UI.toast(st.daysLeft > 0 ? `A chave do cofre vence em ${U.plural(st.daysLeft, 'dia', 'dias')}. Gere outra para a sincronização não parar.` : 'A chave do cofre venceu: a sincronização parou. Gere outra chave.', { kind: 'bad', ms: 12000, action: { label: 'Ver em Ajustes', fn: () => this.navigate('#/ajustes') } }), 3000);
+        }
+      } catch { /* private mode */ }
       // iPhone/iPad in Safari (not installed): say once how to install as an app
       try {
         if (AWSA.platform.ios && !AWSA.platform.standalone && !localStorage.getItem('awsa:hint-install')) {

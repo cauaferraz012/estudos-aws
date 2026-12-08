@@ -204,6 +204,7 @@
         <form id="sync-form" class="stack" autocomplete="off">
           <div class="grid cols-2">
             <label class="field"><span>Repositório privado do cofre</span><input type="text" name="repo" value="${U.esc(lastRepo)}" placeholder="seuusuario/estudos-aws-dados" autocapitalize="off" spellcheck="false" required></label>
+            <label class="field"><span>A chave vence em</span><input type="date" name="expires" value="${(() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return U.todayKey(d); })()}"><small>Use a data mostrada pelo GitHub ao criar a chave. O app avisa 30 dias antes.</small></label>
             <label class="field"><span>Chave de acesso (token)</span><input type="password" name="token" placeholder="github_pat_…" autocapitalize="off" spellcheck="false" required></label>
           </div>
           <div class="btn-row"><button class="btn dark" type="submit">Conectar e sincronizar</button></div>
@@ -221,7 +222,8 @@
     const line = { idle: `Última sincronização: ${when}.`, syncing: 'Sincronizando agora…', offline: `Sem internet: as mudanças deste aparelho vão para o cofre quando a conexão voltar. Última sincronização: ${when}.`, error: U.esc(st.error || 'Falha ao sincronizar.') }[st.status] || '';
     return head + `<div class="panel-body stack">
       <p style="font-size:var(--fs-2)">Conectado ao cofre <b>${U.esc(st.repo || '')}</b>. ${line}</p>
-      <div class="btn-row"><button class="btn dark" type="button" id="sync-now" ${st.status === 'syncing' ? 'disabled' : ''}>${UI.icon('refresh', 'sm')}Sincronizar agora</button><button class="btn" type="button" id="sync-off">Desconectar este aparelho</button></div>
+      ${st.daysLeft != null ? (st.daysLeft <= 30 ? `<div class="note warn">${UI.icon('alert')}<div><b>A chave de acesso ${st.daysLeft > 0 ? `vence em ${U.plural(st.daysLeft, 'dia', 'dias')}` : 'venceu'}.</b> Gere outra pelo mesmo link (Como criar a chave de acesso), desconecte este aparelho e conecte de novo com a chave nova.</div></div>` : `<p class="muted" style="font-size:var(--fs-1)">A chave vence em ${U.fmtDate(st.expires + 'T12:00:00')}. O app avisa 30 dias antes.</p>`) : `<label class="field" style="max-width:320px"><span>Quando a sua chave vence?</span><input type="date" id="sync-exp"><small>Veja em GitHub → Settings → Developer settings → Fine-grained tokens. Com a data, o app avisa 30 dias antes.</small></label>`}
+      <div class="btn-row"><button class="btn dark" type="button" id="sync-now" ${st.status === 'syncing' ? 'disabled' : ''}>${UI.icon('refresh', 'sm')}Sincronizar agora</button><button class="btn" type="button" id="sync-restore">${UI.icon('refresh', 'sm')}Restaurar versão anterior</button><button class="btn" type="button" id="sync-off">Desconectar este aparelho</button></div>
       <p class="muted" style="font-size:var(--fs-1)">Desconectar não apaga nada: o progresso continua neste aparelho e no cofre. Para reconectar, cole a chave de novo.</p>
     </div>`;
   }
@@ -297,12 +299,13 @@
         const fd = new FormData(e.target), btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true; btn.textContent = 'Conectando…';
         try {
-          await AWSA.sync.connect({ repo: fd.get('repo'), token: fd.get('token') });
+          await AWSA.sync.connect({ repo: fd.get('repo'), token: fd.get('token'), expires: fd.get('expires') });
           try { localStorage.setItem('awsa:sync-repo', AWSA.sync.state().repo || ''); } catch { /* ignore */ }
           UI.toast('Aparelho conectado ao cofre e sincronizado.', { kind: 'ok' });
           repaint();
         } catch (err) { btn.disabled = false; btn.textContent = 'Conectar e sincronizar'; UI.toast(err.message || String(err), { kind: 'bad', ms: 9000 }); }
       });
+      syncEl.addEventListener('change', e => { if (e.target.id === 'sync-exp' && e.target.value) { AWSA.sync.setExpiry(e.target.value); UI.toast('Validade da chave salva neste aparelho', { kind: 'ok' }); } });
       syncEl.addEventListener('click', async e => {
         const b = e.target.closest('button');
         if (!b) return;
@@ -310,6 +313,22 @@
           await AWSA.sync.now().catch(() => {});
           const st = AWSA.sync.state();
           if (st.status === 'error') UI.toast(st.error, { kind: 'bad', ms: 8000 }); else if (st.status === 'offline') UI.toast('Sem internet agora; a sincronização acontece quando a conexão voltar.'); else UI.toast('Sincronizado', { kind: 'ok' });
+        } else if (b.id === 'sync-restore') {
+          let list;
+          try { list = await AWSA.sync.versions(); } catch (err) { UI.toast(err.message, { kind: 'bad', ms: 8000 }); return; }
+          if (list.length < 2) { UI.toast('Ainda não há versões anteriores no cofre.'); return; }
+          const me = AWSA.deviceId();
+          const sha = await UI.dialog({ title: 'Restaurar versão anterior', wide: true,
+            body: `<p>Cada sincronização guarda uma versão no cofre. Escolha para qual ponto voltar. Tudo o que foi feito depois dela será desfeito em todos os aparelhos.</p><div class="qlist" style="max-height:46vh;overflow:auto;border:1px solid var(--rule);border-radius:6px">${list.map((v, i) => `<label class="qitem" style="cursor:pointer"><div><b>${U.fmtDateTime(v.date)}</b>${i === 0 ? ' · atual' : ''}<div class="meta"><span class="tag">${v.device ? (v.device === me ? 'este aparelho' : 'outro aparelho') : '—'}</span></div></div><input type="radio" name="ver" value="${v.sha}" ${i === 1 ? 'checked' : ''} ${i === 0 ? 'disabled' : ''}></label>`).join('')}</div>`,
+            buttons: [{ label: 'Cancelar', value: null }, { label: 'Ver o que tem nessa versão', value: d => (d.querySelector('input[name="ver"]:checked') || {}).value || null, kind: 'primary' }] });
+          if (!sha) return;
+          let snap;
+          try { snap = await AWSA.sync.snapshotAt(sha); } catch (err) { UI.toast(err.message, { kind: 'bad', ms: 8000 }); return; }
+          const n = s => ((snap.data || {})[s] || []).length;
+          const ok = await UI.confirm('Restaurar esta versão?', `Versão de ${U.fmtDateTime(snap.updatedAt)}: ${U.plural(n('attempts'), 'resposta', 'respostas')}, ${U.plural(n('exams'), 'simulado', 'simulados')}, ${U.plural(n('notes'), 'anotação', 'anotações')}, ${U.plural(n('srs'), 'flashcard em estudo', 'flashcards em estudo')}. O que existe agora será substituído neste e nos outros aparelhos. As versões continuam guardadas no cofre, então dá para voltar de novo.`, 'Restaurar', true);
+          if (!ok) return;
+          try { await AWSA.sync.restore(snap); UI.toast('Versão restaurada. Recarregando…', { kind: 'ok' }); setTimeout(() => location.reload(), 900); }
+          catch (err) { UI.toast(err.message || String(err), { kind: 'bad', ms: 9000 }); }
         } else if (b.id === 'sync-off') {
           if (await UI.confirm('Desconectar este aparelho?', 'O progresso continua neste aparelho e no cofre; só a sincronização automática para aqui. Para voltar, cole a chave de novo.', 'Desconectar')) { AWSA.sync.disconnect(); repaint(); UI.toast('Aparelho desconectado do cofre.'); }
         }

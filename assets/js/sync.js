@@ -229,16 +229,48 @@
 
   const Sync = (AWSA.sync = {
     connected: () => { const c = cfg.get(); return !!(c && c.token && c.repo); },
-    state: () => { const c = cfg.get() || {}; return { status: Sync.connected() ? S.status : 'off', last: S.last || c.last || null, error: S.error, dirty: S.dirty, repo: c.repo || null }; },
+    state: () => { const c = cfg.get() || {}; return { status: Sync.connected() ? S.status : 'off', last: S.last || c.last || null, error: S.error, dirty: S.dirty, repo: c.repo || null, expires: c.expires || null, daysLeft: c.expires ? Math.ceil((new Date(c.expires + 'T23:59:59') - Date.now()) / 864e5) : null }; },
+    // every sync is a commit of progresso.json in the private repository: list them and restore one
+    async versions() {
+      const c = cfg.get(); if (!c) return [];
+      const r = await gh(c, 'GET', `/repos/${c.repo}/commits?path=${FILE}&per_page=30`);
+      if (!r.ok) throw httpError(r);
+      return (await r.json()).map(x => ({ sha: x.sha, date: x.commit.committer.date || x.commit.author.date, device: ((x.commit.message || '').match(/· (d[w-]+) ·/) || [])[1] || null }));
+    },
+    async snapshotAt(sha) {
+      const c = cfg.get(); if (!c) throw new Error('Este aparelho não está conectado ao cofre.');
+      const r = await gh(c, 'GET', `/repos/${c.repo}/contents/${FILE}?ref=${encodeURIComponent(sha)}`);
+      if (!r.ok) throw httpError(r);
+      const j = await r.json();
+      let text;
+      if (j.content && j.encoding === 'base64') text = b64dec(j.content);
+      else { const rb = await gh(c, 'GET', `/repos/${c.repo}/git/blobs/${j.sha}`); if (!rb.ok) throw httpError(rb); text = b64dec((await rb.json()).content); }
+      const snap = JSON.parse(text);
+      if (!snap || snap.app !== 'AWS ACADEMY' || snap.kind !== 'sync') throw new Error('Essa versão do cofre não é válida.');
+      return snap;
+    },
+    // replace everything with that version; the wipe + newer stamps make every device follow on its next sync
+    async restore(snap) {
+      await DB.clearAll();
+      for (const s of DB.stores) {
+        const rows = ((snap.data || {})[s] || []).filter(r => r && !(s === 'kv' && isLocalKv(r.k))).map(r => { const x = Object.assign({}, r); if (s === 'attempts') delete x.id; return x; });
+        if (rows.length) await DB.putMany(s, rows);
+      }
+      S.dirty = true;
+      await Sync.now();
+      await AWSA.reload();
+    },
+    setExpiry(d) { const c = cfg.get(); if (!c) return; if (d) c.expires = d; else delete c.expires; cfg.set(c); emit(); },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     _merge: merge, _differs: differs, // exposed for tests
 
-    async connect({ repo, token, api }) {
+    async connect({ repo, token, api, expires }) {
       repo = String(repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Informe o repositório como usuário/nome, por exemplo: seuusuario/estudos-aws-dados.');
       token = String(token || '').trim();
       if (token.length < 20 || /\s/.test(token)) throw new Error('Cole a chave de acesso completa gerada no GitHub (começa com github_pat_).');
       const c = { repo, token };
+      if (expires && /^d{4}-d{2}-d{2}$/.test(expires)) c.expires = expires;
       if (api) c.api = api;
       const r = await gh(c, 'GET', `/repos/${repo}`);
       if (!r.ok) throw httpError(r);

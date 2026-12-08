@@ -760,3 +760,5 @@ dialog[open]::backdrop { animation: in-fade .22s var(--ease); }
 :root.pane-switch .tabpane { animation: pane-in .26s var(--ease) backwards; }
 .chip { transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .16s var(--ease); }
 .btn[aria-pressed] { transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .16s var(--ease); }
+
+.ready-card .meta .exam-days { color: var(--text); font-weight: 700; }

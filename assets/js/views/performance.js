@@ -76,7 +76,7 @@
     render({ route, cert }) {
       const c = AWSA.content.get(cert);
       const tab = route.query.tab || 'erros';
-      const tabs = { erros: 'Erros em aberto', favoritas: 'Favoritas', revisao: 'Lista de revisão', notas: 'Anotações' };
+      const tabs = { erros: 'Erros em aberto', favoritas: 'Favoritas', revisao: 'Lista de revisão', notas: 'Anotações', reportadas: 'Problemas reportados' };
       const hist = AWSA.history.map(cert);
       let ids = [];
       if (tab === 'erros') ids = Array.from(hist.entries()).filter(([, h]) => h.lastCorrect === false).sort((a, b) => b[1].lastTs - a[1].lastTs).map(([id]) => id);
@@ -84,7 +84,11 @@
       if (tab === 'revisao') ids = AWSA.marks.list('review', cert).map(m => m.qid);
       const qs = ids.map(id => c.byId.get(id)).filter(Boolean);
       const notes = AWSA.notes.list(cert);
-      const list = tab === 'notas'
+      const reps = AWSA.marks.list('report', cert);
+      const types = (AWSA.render && AWSA.render.REPORT_TYPES) || {};
+      const list = tab === 'reportadas'
+        ? (reps.length ? `<div class="qlist">${reps.map(m => { const q = c.byId.get(m.qid); return `<a class="qitem" href="#/questao/${m.qid}"><div><p>${U.esc(q ? q.stem : m.qid)}</p><div class="meta"><span class="tag pill">${U.esc(types[m.type] || 'Problema')}</span><span class="tag">${U.fmtDateTime(m.ts)}</span><span class="tag">${U.esc(m.qid)}</span></div>${m.text ? `<p class="muted" style="margin-top:6px">${U.esc(m.text)}</p>` : ''}</div>${UI.icon('right')}</a>`; }).join('')}</div>` : '<div class="empty"><h3>Nenhum problema reportado</h3><p>Se achar uma questão errada ou confusa, toque em “Reportar problema” na correção, no banco de questões ou durante a prova.</p></div>')
+        : tab === 'notas'
         ? (notes.length ? `<div class="qlist">${notes.map(n => { const isQ = n.id.startsWith('q:'); const ref = isQ ? c.byId.get(n.ref) : c.conceptById.get(n.ref); return `<a class="qitem" href="${isQ ? '#/questao/' + n.ref : '#/conceitos/' + n.ref}"><div><b style="font-size:var(--fs-2)">${U.esc(ref ? (isQ ? 'Questão: ' + ref.topic : ref.name) : n.ref)}</b><p>${U.esc(n.text)}</p><div class="meta"><span class="tag">${U.fmtDateTime(n.ts)}</span></div></div>${UI.icon('right')}</a>`; }).join('')}</div>` : `<div class="empty"><h3>Nenhuma anotação</h3><p>Anote em qualquer questão (botão “Anotar”) ou na página de um conceito.</p></div>`)
         : (qs.length ? `<div class="qlist">${qs.map(q => { const h = hist.get(q.id); return `<a class="qitem" href="#/questao/${q.id}"><div><p>${U.esc(q.stem)}</p><div class="meta">${UI.domainTag(cert, q.domain, { short: true })}<span class="tag">${U.esc(q.topic)}</span>${UI.diffTag(q.difficulty)}${h ? `<span class="tag ${h.lastCorrect ? 'ok' : 'bad'}">${h.wrong} erro${h.wrong === 1 ? '' : 's'} · ${h.correct} acerto${h.correct === 1 ? '' : 's'}</span>` : ''}</div></div>${UI.icon('right')}</a>`; }).join('')}</div>` : `<div class="empty"><h3>${tab === 'erros' ? 'Nenhum erro em aberto' : tab === 'favoritas' ? 'Nenhuma favorita' : 'Lista de revisão vazia'}</h3><p>${tab === 'erros' ? 'Questões cuja última resposta foi errada aparecem aqui até você acertá-las.' : 'Use os botões “Favoritar” e “Adicionar à revisão” na correção de qualquer questão.'}</p></div>`);
       const src = { erros: 'wrong-open', favoritas: 'favorites', revisao: 'review' }[tab];

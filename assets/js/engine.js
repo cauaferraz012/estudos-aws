@@ -259,6 +259,13 @@
       return want;
     },
     list(kind, cert) { return Array.from(this._m.values()).filter(m => m.kind === kind && m.cert === cert).sort((a, b) => b.ts - a.ts); },
+    report(qid) { return this._m.get('report:' + qid) || null; },
+    async setReport(cert, qid, type, text) {
+      const id = 'report:' + qid;
+      if (!type) { this._m.delete(id); await DB.del('marks', id); return null; }
+      const m = { id, kind: 'report', cert, qid, type, text: String(text || '').slice(0, 2000), ts: Date.now() };
+      this._m.set(id, m); await DB.put('marks', m); return m;
+    },
   });
   const Notes = (AWSA.notes = {
     _n: new Map(),
@@ -617,6 +624,32 @@
       return s;
     },
   });
+
+  /* ===================================================== spaced review of wrong questions */
+  // A question you got wrong comes back today; each correct answer in a row pushes it further (2, 6, 14 days);
+  // 4 correct in a row and it leaves the review. A new mistake starts it over. Pure function of the history.
+  const REVIEW_STEPS = [0, 2, 6, 14];
+  AWSA.review = {
+    state(cert, now = Date.now()) {
+      const per = new Map();
+      for (const a of H.attempts(cert)) {
+        const s = per.get(a.qid) || { wrong: false, streak: 0, lastTs: 0 };
+        if (a.correct) { if (s.wrong) s.streak++; } else { s.wrong = true; s.streak = 0; }
+        s.lastTs = Math.max(s.lastTs, a.ts);
+        per.set(a.qid, s);
+      }
+      const due = [], later = [];
+      let graduated = 0;
+      for (const [qid, s] of per) {
+        if (!s.wrong) continue;
+        if (s.streak >= REVIEW_STEPS.length) { graduated++; continue; }
+        const at = s.lastTs + REVIEW_STEPS[s.streak] * 864e5;
+        (at <= now ? due : later).push({ qid, at, step: s.streak });
+      }
+      due.sort((a, b) => a.at - b.at); later.sort((a, b) => a.at - b.at);
+      return { due: due.map(x => x.qid), next: later.length ? later[0].at : null, waiting: later.length, graduated };
+    },
+  };
 
   /* ================================================================ boot */
   AWSA.boot = async function () {

@@ -36,9 +36,11 @@
       <div class="refs"><dt>Referência oficial</dt><dd>${(q.refs || []).map(r => `<a href="${U.esc(r)}" target="_blank" rel="noopener noreferrer">${U.esc(r.replace(/^https:\/\//, ''))}</a>`).join('<br>')}<br><span class="muted" style="font-size:var(--fs-1)">Validada em ${U.fmtDate(q.validated + 'T12:00:00')} · requer internet para abrir</span></dd></div>
     </dl>`;
   };
+  R.REPORT_TYPES = { wrong: 'O gabarito está errado', two: 'Mais de uma alternativa está certa', unclear: 'O enunciado está confuso ou ambíguo', outdated: 'Está desatualizada (serviço ou regra mudou)', explanation: 'A explicação está errada ou incompleta', other: 'Outro problema' };
   R.qActions = (cert, q) => `<div class="btn-row" style="margin-top:16px">
       <button class="btn sm" type="button" data-act="fav" data-q="${q.id}" aria-pressed="${AWSA.marks.has('fav', q.id)}">${UI.icon('star', 'sm')}<span>${AWSA.marks.has('fav', q.id) ? 'Favorita' : 'Favoritar'}</span></button>
       <button class="btn sm" type="button" data-act="review" data-q="${q.id}" aria-pressed="${AWSA.marks.has('review', q.id)}">${UI.icon('bookmark', 'sm')}<span>${AWSA.marks.has('review', q.id) ? 'Na lista de revisão' : 'Adicionar à revisão'}</span></button>
+      <button class="btn sm" type="button" data-act="report" data-q="${q.id}" aria-pressed="${!!AWSA.marks.report(q.id)}">${UI.icon('flag', 'sm')}<span>${AWSA.marks.report(q.id) ? 'Problema reportado' : 'Reportar problema'}</span></button>
       <button class="btn sm" type="button" data-act="note" data-q="${q.id}">${UI.icon('note', 'sm')}<span>${AWSA.notes.get('q:' + q.id) ? 'Editar anotação' : 'Anotar'}</span></button>
     </div>${AWSA.notes.get('q:' + q.id) ? `<div class="note" style="margin-top:12px">${UI.icon('note')}<div>${U.esc(AWSA.notes.get('q:' + q.id).text)}</div></div>` : ''}`;
   // Delegated handlers for favorite / review / note buttons rendered by qActions.
@@ -51,6 +53,18 @@
         b.setAttribute('aria-pressed', on);
         b.querySelector('span').textContent = kind === 'fav' ? (on ? 'Favorita' : 'Favoritar') : (on ? 'Na lista de revisão' : 'Adicionar à revisão');
         UI.toast(kind === 'fav' ? (on ? 'Adicionada aos favoritos' : 'Removida dos favoritos') : (on ? 'Adicionada à lista de revisão' : 'Removida da lista de revisão'), { kind: 'ok' });
+      } else if (act === 'report') {
+        const cur = AWSA.marks.report(qid);
+        const TYPES = R.REPORT_TYPES;
+        const res = await UI.dialog({ title: 'Reportar problema nesta questão', body: `<p>Use quando achar que a questão está errada ou confusa. O reporte fica no Caderno de erros (aba Problemas reportados) e vai para os outros aparelhos com a sincronização.</p>
+          <label class="field"><span>O que há de errado?</span><select id="rep-type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${cur && cur.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="field"><span>Detalhe (opcional)</span><textarea id="rep-text" maxlength="2000" placeholder="Ex.: a alternativa C também está correta porque…">${U.esc(cur ? cur.text : '')}</textarea></label>`,
+          buttons: [cur ? { label: 'Remover reporte', value: 'remove', kind: 'danger' } : null, { label: 'Cancelar', value: null }, { label: cur ? 'Salvar' : 'Reportar', value: d => ({ type: d.querySelector('#rep-type').value, text: d.querySelector('#rep-text').value }), kind: 'primary' }].filter(Boolean) });
+        if (!res) return;
+        if (res === 'remove') { await AWSA.marks.setReport(cert, qid, null); UI.toast('Reporte removido', { kind: 'ok' }); }
+        else { await AWSA.marks.setReport(cert, qid, res.type || 'other', res.text || ''); UI.toast('Problema reportado. Obrigado!', { kind: 'ok' }); }
+        b.setAttribute('aria-pressed', String(res !== 'remove'));
+        const sp = b.querySelector('span'); if (sp) sp.textContent = res === 'remove' ? 'Reportar problema' : 'Problema reportado';
       } else if (act === 'note') {
         const cur = AWSA.notes.get('q:' + qid);
         const text = await UI.dialog({ title: 'Anotação pessoal', body: `<label class="field"><span>Sua anotação sobre esta questão</span><textarea id="note-ta" maxlength="5000">${U.esc(cur ? cur.text : '')}</textarea><small>Fica salva neste aparelho e entra no backup; com a sincronização ligada, vai também para os outros aparelhos.</small></label>`, buttons: [{ label: 'Cancelar', value: null }, { label: 'Salvar', kind: 'primary', value: d => d.querySelector('#note-ta').value }], onOpen: d => d.querySelector('textarea').focus() });
@@ -248,6 +262,7 @@
             <div><span class="caps muted">Navegação</span></div>
             <div class="sheet">${exam.qids.map((id, i) => { const a = (exam.answers[id] || []).length > 0; const cls = [i === exam.current ? 'cur' : '', exam.locked[id] ? (exam.results[id] ? 'ok' : 'bad') : a ? 'ans' : '', exam.flags.includes(id) ? 'flag' : ''].join(' '); return `<button type="button" class="${cls}" data-go="${i}" aria-label="Questão ${i + 1}${a ? ', respondida' : ', sem resposta'}${exam.flags.includes(id) ? ', marcada' : ''}">${i + 1}</button>`; }).join('')}</div>
             <div class="sheet-legend"><span><i class="a"></i>respondida</span><span><i></i>sem resposta</span><span><i class="f"></i>marcada</span></div>
+            <div class="btn-row"><button class="btn sm ghost" type="button" data-act="report" data-q="${qid}" aria-pressed="${!!AWSA.marks.report(qid)}">${UI.icon('flag', 'sm')}<span>${AWSA.marks.report(qid) ? 'Problema reportado' : 'Reportar problema nesta questão'}</span></button></div>
             <div class="btn-row" style="margin-top:8px">${immediate ? '' : `<button class="btn primary" type="button" data-nav="finish">Revisar e finalizar</button>`}${immediate ? `<button class="btn" type="button" data-nav="finish">Encerrar sessão</button>` : ''}<a class="btn ghost" href="#/">Sair e continuar depois</a></div>
           </aside>
         </div>`;
