@@ -63,7 +63,7 @@
               <tr><td>Flashcards para hoje</td>${rows.map(r => `<td class="num">${r.cards.due}</td>`).join('')}</tr></tbody></table></div>`;
         }
         el.innerHTML = `<div class="page"><div class="page-head"><div><h1>Meu desempenho · ${cert}</h1><p>Tudo calculado a partir das suas respostas registradas (com a sincronização ligada, inclui as dos outros aparelhos). Respostas em branco contam como erradas, como na prova.</p></div></div>
-          <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>${body}</div>`;
+          <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div><div class="tabpane">${body}</div></div>`;
       };
       await paint();
       UI.on(el, 'click', '[data-tab]', async (e, btn) => { tab = btn.dataset.tab; history.replaceState(null, '', '#/desempenho?tab=' + tab); await paint(); });

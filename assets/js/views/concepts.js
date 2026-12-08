@@ -118,7 +118,7 @@
         }
         el.innerHTML = `<div class="page"><div class="page-head"><div><h1>Glossário e siglas · ${cert}</h1><p>Termos técnicos, siglas, comparações entre serviços que se confundem e o diretório de serviços citados no conteúdo.</p></div>
           <form id="gf" class="row" role="search" style="gap:8px"><label class="sr-only" for="gq">Filtrar</label><input id="gq" type="search" value="${U.esc(q)}" placeholder="Filtrar" style="width:240px"></form></div>
-          <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>${body}</div>`;
+          <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div><div class="tabpane">${body}</div></div>`;
         const gq = UI.$('#gq', el);
         gq.addEventListener('input', U.debounce(() => { q = gq.value; const pos = gq.selectionStart; paint(); const n = UI.$('#gq', el); n.focus(); n.setSelectionRange(pos, pos); }, 250));
         UI.$('#gf', el).addEventListener('submit', e => e.preventDefault());

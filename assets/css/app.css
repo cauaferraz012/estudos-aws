@@ -757,3 +757,6 @@ dialog[open]::backdrop { animation: in-fade .22s var(--ease); }
   .metro-line:hover .track { filter: saturate(1.25); }
   .metro-line .track { transition: filter .2s var(--ease); }
 }
+:root.pane-switch .tabpane { animation: pane-in .26s var(--ease) backwards; }
+.chip { transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .16s var(--ease); }
+.btn[aria-pressed] { transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .16s var(--ease); }

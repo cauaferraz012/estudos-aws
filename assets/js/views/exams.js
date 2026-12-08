@@ -429,7 +429,7 @@
         el.innerHTML = `<div class="page">
           <div class="page-head"><div><h1>Correção comentada</h1><p>${U.esc(exam.title)} · ${U.fmtDateTime(exam.finishedAt)}</p></div><a class="btn" href="#/resultado/${exam.id}">Voltar ao relatório</a></div>
           <div class="tabs" role="tablist">${Object.entries(filters).map(([k, l]) => `<button role="tab" type="button" data-f="${k}" aria-selected="${k === f}">${l} (${counts[k]})</button>`).join('')}</div>
-          <div class="exam review">
+          <div class="exam review tabpane">
             <article class="qcard">${q ? `
               <div class="row" style="justify-content:space-between;margin-bottom:12px"><b>Questão ${i + 1} de ${exam.qids.length}</b><span class="tag ${exam.results[id] ? 'ok' : 'bad'}">${UI.icon(exam.results[id] ? 'check' : 'x', 'sm')}${exam.results[id] ? 'Acertou' : sel.length ? 'Errou' : 'Não respondeu'}</span></div>
               ${R.questionMeta(cert, q, exam.flags.includes(id) ? '<span class="tag warn">' + UI.icon('flag', 'sm') + 'marcada</span>' : '')}

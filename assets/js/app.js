@@ -184,9 +184,14 @@
       UI.$('#net').addEventListener('click', toSync);
       UI.$('#net').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toSync(); } });
       UI.$('#back-btn').addEventListener('click', () => this.back());
+      // in-page tabs repaint their content (sometimes async): while this flag is on, the new .tabpane fades in.
+      // Toggle buttons and filter chips give a small pop when their state changes.
       document.addEventListener('click', e => {
-        const t = e.target.closest('.tabs button, .tabs a'); if (!t) return;
-        requestAnimationFrame(() => requestAnimationFrame(() => { const bar = t.closest('.tabs') && document.contains(t) ? t.closest('.tabs') : document.querySelector('#main .tabs'); const pane = bar && bar.nextElementSibling; if (pane && !pane.classList.contains('enter-pane')) { pane.classList.add('enter-pane'); pane.addEventListener('animationend', () => pane.classList.remove('enter-pane'), { once: true }); } }));
+        const root = document.documentElement;
+        if (e.target.closest('.tabs [role="tab"]')) { root.classList.add('pane-switch'); clearTimeout(this._paneT); this._paneT = setTimeout(() => root.classList.remove('pane-switch'), 600); }
+        const t = e.target.closest('button[aria-pressed], .chip'); if (!t) return;
+        const key = ['act', 'flag', 'nav'].map(k => t.dataset[k] ? `[data-${k}="${t.dataset[k]}"]` : '').join('');
+        requestAnimationFrame(() => requestAnimationFrame(() => { const n = document.contains(t) ? t : key && document.querySelector(key); if (n) { n.classList.remove('picked'); void n.offsetWidth; n.classList.add('picked'); n.addEventListener('animationend', () => n.classList.remove('picked'), { once: true }); } }));
       });
       UI.bindTips(document.body);
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
