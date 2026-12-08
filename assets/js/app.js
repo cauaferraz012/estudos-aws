@@ -67,8 +67,9 @@
     // direction of the next screen transition: back (popped), tab (between bottom tabs) or forward (deeper)
     navDir: null,
     isRoot: h => ['#/', '#/simulados', '#/questoes', '#/flashcards', '#/mais'].includes((h || '#/').split('?')[0]),
-    trackNav() { const h = location.hash || '#/', s = this.stack; const prev = s[s.length - 1]; if (s.length > 1 && s[s.length - 2] === h) { s.pop(); this.navDir = 'back'; } else if (s[s.length - 1] !== h) { s.push(h); this.navDir = this.isRoot(h) && this.isRoot(prev) ? 'tab' : 'forward'; } if (s.length > 50) s.shift(); },
+    trackNav() { const h = location.hash || '#/', s = this.stack; const prev = s[s.length - 1]; if (s.length > 1 && s[s.length - 2] === h) { s.pop(); this.navDir = 'back'; } else if (s[s.length - 1] !== h) { s.push(h); this.navDir = this.isRoot(h) && this.isRoot(prev) ? 'tab' : 'forward'; } if (this.backNav) { this.navDir = 'back'; this.backNav = false; } if (s.length > 50) s.shift(); },
     back() {
+      this.backNav = true; // whatever route the arrow lands on, it is a "back" transition
       if (this.stack.length > 1) { this.stack.pop(); location.hash = this.stack[this.stack.length - 1]; return; }
       const [p0] = this.route ? this.route.parts : [];
       const parent = { prova: '#/simulados', resultado: '#/simulados', revisao: '#/simulados', questao: '#/questoes', servico: '#/conceitos' }[p0];
