@@ -67,7 +67,7 @@
     // direction of the next screen transition: back (popped), tab (between bottom tabs) or forward (deeper)
     navDir: null,
     isRoot: h => ['#/', '#/simulados', '#/questoes', '#/flashcards', '#/mais'].includes((h || '#/').split('?')[0]),
-    trackNav() { const h = location.hash || '#/', s = this.stack; const prev = s[s.length - 1]; if (s.length > 1 && s[s.length - 2] === h) { s.pop(); this.navDir = 'back'; } else if (s[s.length - 1] !== h) { s.push(h); this.navDir = this.isRoot(h) && this.isRoot(prev) ? 'tab' : 'forward'; } if (this.backNav) { this.navDir = 'back'; this.backNav = false; } if (s.length > 50) s.shift(); },
+    trackNav() { const h = location.hash || '#/', s = this.stack; const prev = s[s.length - 1]; if (s.length > 1 && s[s.length - 2] === h) { s.pop(); this.navDir = 'back'; } else if (s[s.length - 1] !== h) { s.push(h); this.navDir = prev && prev.split('?')[0] === h.split('?')[0] ? 'pane' : this.isRoot(h) && this.isRoot(prev) ? 'tab' : 'forward'; } if (this.backNav) { this.navDir = 'back'; this.backNav = false; } if (s.length > 50) s.shift(); },
     back() {
       this.backNav = true; // whatever route the arrow lands on, it is a "back" transition
       if (this.stack.length > 1) { this.stack.pop(); location.hash = this.stack[this.stack.length - 1]; return; }
@@ -184,6 +184,10 @@
       UI.$('#net').addEventListener('click', toSync);
       UI.$('#net').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toSync(); } });
       UI.$('#back-btn').addEventListener('click', () => this.back());
+      document.addEventListener('click', e => {
+        const t = e.target.closest('.tabs button, .tabs a'); if (!t) return;
+        requestAnimationFrame(() => requestAnimationFrame(() => { const bar = t.closest('.tabs') && document.contains(t) ? t.closest('.tabs') : document.querySelector('#main .tabs'); const pane = bar && bar.nextElementSibling; if (pane && !pane.classList.contains('enter-pane')) { pane.classList.add('enter-pane'); pane.addEventListener('animationend', () => pane.classList.remove('enter-pane'), { once: true }); } }));
+      });
       UI.bindTips(document.body);
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
       const net = () => {
@@ -206,7 +210,7 @@
       const r = this.parse();
       const certBound = ['prova', 'resultado', 'revisao', 'pratica', 'questao', 'servico'].includes(r.parts[0]) || (r.parts[0] === 'conceitos' && r.parts[1]);
       await this.setCert(cert, true);
-      UI.toast(`Ambiente: ${AWSA.cert(cert).name}`);
+      this.navDir = 'tab';
       if (certBound) this.navigate('#/'); else this.render();
     },
     showKeys() {

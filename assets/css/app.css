@@ -729,3 +729,31 @@ body { overscroll-behavior: none; }
 .tabbar [aria-current="page"]::before { content: ''; position: absolute; top: 0; left: 32%; right: 32%; height: 3px; border-radius: 0 0 3px 3px; background: var(--text); animation: tab-line .3s var(--ease) both; }
 dialog[open] { animation: in-rise .22s var(--ease); }
 dialog[open]::backdrop { animation: in-fade .22s var(--ease); }
+
+/* ---- in-page tabs and filters ---- */
+@keyframes pane-in { from { opacity: 0; transform: translateY(6px); } }
+.enter-pane { animation: pane-in .22s var(--ease) backwards; }
+.tabs button, .tabs a { transition: color .15s var(--ease), border-color .2s var(--ease); }
+.tabs button[aria-selected="true"], .tabs a[aria-current="page"] { animation: tab-under .25s var(--ease); }
+@keyframes tab-under { from { border-bottom-color: transparent; } }
+
+/* ---- hover (mouse/trackpad only: touch screens would keep a stuck hover after a tap) ---- */
+.rail a, .rail a .icon, .qitem, .qitem > .icon, .clist a, .toc a, tbody tr td, .mode-row, .chip, .ready-card, .opt, .opt .key, .sheet button, .sheet a, .line-badge, .band-btn, .fc, .panel a.btn, .rec a, .brand-mark, a { transition: background-color .16s var(--ease), border-color .16s var(--ease), color .16s var(--ease), transform .16s var(--ease), text-decoration-color .16s var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .rail a:hover .icon { transform: translateX(2px); }
+  .qitem:hover > .icon, .clist a:hover .icon { transform: translateX(3px); }
+  .mode-row:hover { background: var(--surface-2); }
+  .opt:hover:not(.is-correct):not(.is-wrong) { background: var(--surface-2); }
+  .opt:hover .key { transform: scale(1.08); }
+  .ready-card:hover { transform: translateY(-2px); }
+  .chip:hover { transform: translateY(-1px); }
+  .sheet button:hover, .sheet a:hover { transform: translateY(-1px); }
+  .line-badge:hover .code { transform: scale(1.06); }
+  .line-badge .code { transition: transform .16s var(--ease); }
+  .fc:hover { transform: translateY(-2px); }
+  .brand:hover .brand-mark { transform: rotate(-8deg) scale(1.05); }
+  .metro-line:hover .track { filter: saturate(1.25); }
+  .metro-line .track { transition: filter .2s var(--ease); }
+}
