@@ -626,8 +626,6 @@ mark { background: var(--select-bg); color: inherit; border-radius: 2px; padding
   .line-badge { padding: 0 6px; }
   .line-badge .short { display: none; }
   /* the figure and the page intro already say "prontidão": keep the counts on one line */
-  .ready-card .meta > span:first-child { display: none; }
-  .ready-card .meta > span:nth-child(2)::before { content: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -687,7 +685,7 @@ body { overscroll-behavior: none; }
 .boot-wm { animation: boot-rise .45s var(--ease) .45s both; }
 .boot-sub { animation: boot-rise .45s var(--ease) .56s both; }
 /* iPhone/iPad home-screen app: it opens from an identical still launch image, so the lockup starts complete */
-:root.boot-static .boot-lockup *, :root.boot-static .boot-mark path { animation: none; }
+:root.boot-static .boot-station { animation: none; } /* iPhone home-screen app: the still launch image already shows the station; the lines and the name animate from it */
 /* exit: the lockup grows a little and fades while the app rises in */
 .boot.out { opacity: 0; pointer-events: none; }
 .boot.out .boot-lockup { transform: translateY(-3vh) scale(1.06); }
@@ -762,3 +760,15 @@ dialog[open]::backdrop { animation: in-fade .22s var(--ease); }
 .btn[aria-pressed] { transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .16s var(--ease); }
 
 .ready-card .meta .exam-days { color: var(--text); font-weight: 700; }
+
+/* phones up to Pro Max width: the figure and the page intro already say "prontidão" — keep the counts on one line */
+@media (max-width: 480px) { .ready-card .meta > span:first-child { display: none; } .ready-card .meta > span:nth-child(2)::before { content: none; } }
+
+/* slow devices: after 1.4 s a thin bar keeps moving while the questions load (transform/opacity only, so it runs
+   on the compositor and keeps moving even while the main thread is busy parsing the content) */
+.boot-load { width: 26vmin; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; margin-top: 1.6vmin; opacity: 0; animation: boot-load-in .3s var(--ease) 1.4s forwards; }
+.boot-load i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #f2c200; transform: translateX(-100%); animation: boot-load-run 1.1s ease-in-out infinite; }
+@keyframes boot-load-in { to { opacity: 1; } }
+@keyframes boot-load-run { to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .boot-load i { animation: none; transform: none; width: 100%; opacity: .5; } }
+:root.reduce-motion .boot-load i { animation: none !important; transform: none; width: 100%; opacity: .5; }

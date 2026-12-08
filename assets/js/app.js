@@ -53,7 +53,7 @@
     reveal() {
       const root = document.documentElement, boot = document.getElementById('boot');
       if (!boot) { root.classList.remove('booting'); return; }
-      const still = root.classList.contains('boot-static') || root.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const still = root.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const wait = still ? 0 : Math.max(0, (window.__bootT0 || 0) + 1050 - performance.now());
       setTimeout(() => {
         root.classList.add('boot-reveal');
@@ -266,6 +266,8 @@
       this.shell();
       this.applyTheme();
       this.keys();
+      // let the entrance animation play on a free main thread: the heavy loading (2,000+ questions) starts after it
+      if (document.getElementById('boot') && !document.documentElement.classList.contains('reduce-motion') && !matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(r => setTimeout(r, Math.max(0, (window.__bootT0 || 0) + 1000 - performance.now())));
       try { await AWSA.boot(); }
       catch (e) { console.error(e); UI.toast('O armazenamento local não abriu; os dados desta sessão não serão salvos.', { kind: 'bad', ms: 8000 }); }
       if (AWSA.db.mode !== 'idb') UI.toast('IndexedDB indisponível neste navegador/modo: o progresso fica só na memória. Use exportação de backup.', { kind: 'bad', ms: 9000 });
